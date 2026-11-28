@@ -46,6 +46,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final com.nexora.restopos.repository.TiendaInfoRepository tiendaInfoRepository;
     private final EmailService emailService;
+    private final MailConfigService mailConfigService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Value("${app.jwt.refresh-expiration}")
@@ -133,9 +134,10 @@ public class AuthService {
     }
 
     /** Un usuario de una tienda desactivada no entra (super admin y supervisores no tienen tienda). */
-    private static void verificarTiendaActiva(User user) {
+    private void verificarTiendaActiva(User user) {
         if (user.getTienda() != null && !Boolean.TRUE.equals(user.getTienda().getIsActive())) {
-            throw new com.nexora.restopos.exception.TiendaInactivaException();
+            throw new com.nexora.restopos.exception.TiendaInactivaException(
+                    com.nexora.restopos.exception.TiendaInactivaException.mensaje(mailConfigService.correoSistema()));
         }
     }
 

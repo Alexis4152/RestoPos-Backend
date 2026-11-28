@@ -32,6 +32,15 @@ public class MailConfigService {
                 .orElseThrow(() -> new IllegalStateException("La configuración de correo no está inicializada"));
     }
 
+    /** Correo del sistema (la cuenta SMTP que envía los correos), o null si no se puede leer. */
+    public String correoSistema() {
+        try {
+            return getEntity().getSmtpUsername();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     /** Versión para el panel de administración: nunca expone la contraseña real. */
     public MailConfigResponse get() {
         return toResponse(getEntity());

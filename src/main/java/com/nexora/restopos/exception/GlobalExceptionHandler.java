@@ -88,7 +88,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(TiendaInactivaException.class)
     public ResponseEntity<java.util.Map<String, Object>> handleTiendaInactiva(TiendaInactivaException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(java.util.Map.of(
-                "success", false, "message", TiendaInactivaException.MENSAJE, "data", TiendaInactivaException.CODIGO));
+                "success", false, "message", ex.getMessage(), "data", TiendaInactivaException.CODIGO));
     }
 
     @ExceptionHandler(BadCredentialsException.class)

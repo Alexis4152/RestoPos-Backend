@@ -7,7 +7,12 @@ public class TiendaInactivaException extends RuntimeException {
     /** Marca que viaja en {@code data} de la respuesta para que el frontend cierre la sesión. */
     public static final String CODIGO = "TIENDA_INACTIVA";
 
-    public TiendaInactivaException() {
-        super(MENSAJE);
+    public TiendaInactivaException(String mensaje) {
+        super(mensaje);
+    }
+
+    /** "Sin acceso, comuníquese con el administrador: correo@..." (sin correo si no hay uno configurado). */
+    public static String mensaje(String correoSistema) {
+        return correoSistema == null || correoSistema.isBlank() ? MENSAJE : MENSAJE + ": " + correoSistema.trim();
     }
 }

@@ -28,6 +28,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final CustomUserDetailsService userDetailsService;
+    private final com.nexora.restopos.service.MailConfigService mailConfigService;
 
     /**
      * Si el request trae un JWT válido, carga el usuario correspondiente y lo coloca en el
@@ -51,8 +52,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     && !Boolean.TRUE.equals(u.getTienda().getIsActive())) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType("application/json;charset=UTF-8");
+                String mensaje = com.nexora.restopos.exception.TiendaInactivaException.mensaje(mailConfigService.correoSistema());
                 response.getWriter().write("{\"success\":false,\"message\":\""
-                        + com.nexora.restopos.exception.TiendaInactivaException.MENSAJE + "\",\"data\":\""
+                        + mensaje.replace("\\", "\\\\").replace("\"", "\\\"") + "\",\"data\":\""
                         + com.nexora.restopos.exception.TiendaInactivaException.CODIGO + "\"}");
                 return;
             }
