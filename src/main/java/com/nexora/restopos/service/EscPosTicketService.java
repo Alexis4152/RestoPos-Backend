@@ -44,13 +44,24 @@ import java.util.Locale;
  * normal por JSON/HTTP arriesgaría que una conversión de codificación los corrompiera antes de
  * llegar a la impresora.</p>
  *
- * <p>Pensado para papel térmico de 58mm (32 caracteres por línea a fuente estándar).</p>
+ * <p>Papel térmico de 58 mm (32 caracteres por línea a fuente estándar) o de 80 mm (48
+ * caracteres): cada computadora elige el ancho de su impresora y lo manda en {@code anchoMm}.</p>
  */
 @Service
 @RequiredArgsConstructor
 public class EscPosTicketService {
 
-    private static final int WIDTH = 32;
+    /** Caracteres por renglón del ticket que se está armando: 32 (58 mm) o 48 (80 mm). */
+    private static final ThreadLocal<Integer> COLUMNAS = ThreadLocal.withInitial(() -> 32);
+
+    private static int ancho() {
+        return COLUMNAS.get();
+    }
+
+    /** Papel de 80 mm = 48 caracteres; cualquier otro valor se toma como 58 mm (32). */
+    private static int columnas(int anchoMm) {
+        return anchoMm >= 76 ? 48 : 32;
+    }
 
     private static final NumberFormat MONEY_FMT = NumberFormat.getCurrencyInstance(new Locale("es", "MX"));
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
@@ -95,7 +106,12 @@ public class EscPosTicketService {
      * @param abrirCajon {@code false} para no agregar el pulso del cajón aunque haya efectivo
      */
     public String build(Cuenta cuenta, int copias, boolean abrirCajon) {
-        return String.join("", buildCopias(cuenta, copias, abrirCajon));
+        return build(cuenta, copias, abrirCajon, 58);
+    }
+
+    /** Igual que {@link #build(Cuenta, int, boolean)}, en papel de {@code anchoMm} (58 u 80). */
+    public String build(Cuenta cuenta, int copias, boolean abrirCajon, int anchoMm) {
+        return String.join("", buildCopias(cuenta, copias, abrirCajon, anchoMm));
     }
 
     /**
@@ -105,6 +121,20 @@ public class EscPosTicketService {
      * al final de la última.
      */
     public java.util.List<String> buildCopias(Cuenta cuenta, int copias, boolean abrirCajon) {
+        return buildCopias(cuenta, copias, abrirCajon, 58);
+    }
+
+    /** Igual que {@link #buildCopias(Cuenta, int, boolean)}, en papel de {@code anchoMm} (58 u 80). */
+    public java.util.List<String> buildCopias(Cuenta cuenta, int copias, boolean abrirCajon, int anchoMm) {
+        COLUMNAS.set(columnas(anchoMm));
+        try {
+            return armarCopias(cuenta, copias, abrirCajon);
+        } finally {
+            COLUMNAS.remove();
+        }
+    }
+
+    private java.util.List<String> armarCopias(Cuenta cuenta, int copias, boolean abrirCajon) {
         int n = Math.max(1, Math.min(copias, 3));
         boolean porPagar = cuenta.getEstado() == CuentaEstado.PENDIENTE;
         java.util.List<String> out = new java.util.ArrayList<>();
@@ -128,10 +158,20 @@ public class EscPosTicketService {
      * su propio ticket. No abre el cajón (eso pasa al cobrar, ver {@link #soloCajon}).
      */
     public String buildRecibo(Cuenta cuenta, String copia) {
-        boolean cliente = !"COMERCIO".equalsIgnoreCase(copia);
-        ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        copia(buf, cuenta, cliente ? "COPIA CLIENTE" : "COPIA COMERCIO", cuenta.getEstado() == CuentaEstado.PENDIENTE, cliente);
-        return toHex(buf.toByteArray());
+        return buildRecibo(cuenta, copia, 58);
+    }
+
+    /** Igual que {@link #buildRecibo(Cuenta, String)}, en papel de {@code anchoMm} (58 u 80). */
+    public String buildRecibo(Cuenta cuenta, String copia, int anchoMm) {
+        COLUMNAS.set(columnas(anchoMm));
+        try {
+            boolean cliente = !"COMERCIO".equalsIgnoreCase(copia);
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            copia(buf, cuenta, cliente ? "COPIA CLIENTE" : "COPIA COMERCIO", cuenta.getEstado() == CuentaEstado.PENDIENTE, cliente);
+            return toHex(buf.toByteArray());
+        } finally {
+            COLUMNAS.remove();
+        }
     }
 
     /**
@@ -298,11 +338,12 @@ public class EscPosTicketService {
     }
 
     /**
-     * Escribe un texto capturado por la tienda en renglones de {@value #WIDTH} caracteres,
+     * Escribe un texto capturado por la tienda en renglones del ancho del papel,
      * cortando por palabras (respeta los saltos de línea que traiga). Nada si viene vacío.
      */
     private void renglones(ByteArrayOutputStream buf, String texto) {
         if (texto == null || texto.isBlank()) return;
+        int WIDTH = ancho();
         for (String parrafo : texto.replace("\r", "").split("\n")) {
             StringBuilder linea = new StringBuilder();
             for (String palabra : parrafo.trim().split("\\s+")) {
@@ -323,8 +364,10 @@ public class EscPosTicketService {
         }
     }
 
-    /** Ancho máximo del logo impreso, en puntos (el papel de 58 mm tiene 384). */
-    private static final int LOGO_ANCHO = 256;
+    /** Ancho máximo del logo impreso, en puntos: 256 en 58 mm (384 de ancho), 384 en 80 mm (576). */
+    private static int logoAncho() {
+        return ancho() >= 48 ? 384 : 256;
+    }
     /** Alto máximo del logo, en puntos, para que no gaste mucho papel. */
     private static final int LOGO_ALTO = 160;
 
@@ -346,7 +389,7 @@ public class EscPosTicketService {
             return;
         }
         if (img == null || img.getWidth() == 0 || img.getHeight() == 0) return;
-        double escala = Math.min(1.0 * LOGO_ANCHO / img.getWidth(), 1.0 * LOGO_ALTO / img.getHeight());
+        double escala = Math.min(1.0 * logoAncho() / img.getWidth(), 1.0 * LOGO_ALTO / img.getHeight());
         int ancho = Math.max(8, (int) Math.round(img.getWidth() * escala));
         int alto = Math.max(1, (int) Math.round(img.getHeight() * escala));
         // Se dibuja sobre fondo blanco (lo transparente queda blanco) y escalado con suavizado.
@@ -437,18 +480,18 @@ public class EscPosTicketService {
     }
 
     private String line() {
-        return "-".repeat(WIDTH) + "\n";
+        return "-".repeat(ancho()) + "\n";
     }
 
     private String padBetween(String left, String right) {
-        int spaces = WIDTH - left.length() - right.length();
+        int spaces = ancho() - left.length() - right.length();
         if (spaces < 1) return left + " " + right;
         return left + " ".repeat(spaces) + right;
     }
 
     private String wrap(String text) {
         if (text == null) return "";
-        return text.length() > WIDTH ? text.substring(0, WIDTH) : text;
+        return text.length() > ancho() ? text.substring(0, ancho()) : text;
     }
 
     private String money(BigDecimal amount) {

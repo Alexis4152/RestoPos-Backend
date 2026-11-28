@@ -95,12 +95,13 @@ public class CuentaController {
                                                             @RequestParam(defaultValue = "1") int copias,
                                                             @RequestParam(defaultValue = "true") boolean abrirCajon,
                                                             @RequestParam(defaultValue = "false") boolean soloCajon,
+                                                            @RequestParam(defaultValue = "58") int ancho,
                                                             @AuthenticationPrincipal User actor) {
         Cuenta cuenta = cuentaService.findById(id, actor);
         if (!soloCajon) impresionCuentaPolicy.assertPuedeImprimir(cuenta, actor);
         // soloCajon: al cobrar ya no se imprime ticket, solo se abre el cajón si hubo efectivo.
         // abrirCajon=false: reimpresión después de cobrar, sin volver a abrir el cajón.
-        String hex = soloCajon ? escPosTicketService.soloCajon(cuenta) : escPosTicketService.build(cuenta, copias, abrirCajon);
+        String hex = soloCajon ? escPosTicketService.soloCajon(cuenta) : escPosTicketService.build(cuenta, copias, abrirCajon, ancho);
         return ResponseEntity.ok(ApiResponse.ok(hex));
     }
 
@@ -113,10 +114,11 @@ public class CuentaController {
     public ResponseEntity<ApiResponse<java.util.List<String>>> ticketEscPosCopias(@PathVariable Long id,
                                                                                   @RequestParam(defaultValue = "1") int copias,
                                                                                   @RequestParam(defaultValue = "true") boolean abrirCajon,
+                                                                                  @RequestParam(defaultValue = "58") int ancho,
                                                                                   @AuthenticationPrincipal User actor) {
         Cuenta cuenta = cuentaService.findById(id, actor);
         impresionCuentaPolicy.assertPuedeImprimir(cuenta, actor);
-        return ResponseEntity.ok(ApiResponse.ok(escPosTicketService.buildCopias(cuenta, copias, abrirCajon)));
+        return ResponseEntity.ok(ApiResponse.ok(escPosTicketService.buildCopias(cuenta, copias, abrirCajon, ancho)));
     }
 
     /** Una sola copia de la cuenta (ESC/POS hex): {@code copia} = CLIENTE o COMERCIO. */
@@ -124,10 +126,11 @@ public class CuentaController {
     @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'SALES')")
     public ResponseEntity<ApiResponse<String>> ticketEscPosRecibo(@PathVariable Long id,
                                                                   @RequestParam(defaultValue = "CLIENTE") String copia,
+                                                                  @RequestParam(defaultValue = "58") int ancho,
                                                                   @AuthenticationPrincipal User actor) {
         Cuenta cuenta = cuentaService.findById(id, actor);
         impresionCuentaPolicy.assertPuedeImprimir(cuenta, actor);
-        return ResponseEntity.ok(ApiResponse.ok(escPosTicketService.buildRecibo(cuenta, copia)));
+        return ResponseEntity.ok(ApiResponse.ok(escPosTicketService.buildRecibo(cuenta, copia, ancho)));
     }
 
     @PostMapping("/api/accounts/{id}/ticket/email")
