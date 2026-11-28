@@ -56,6 +56,9 @@ public class EscPosTicketService {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     private final TiendaInfoRepository tiendaInfoRepository;
+
+    @org.springframework.beans.factory.annotation.Value("${app.uploads.dir}")
+    private String uploadsDir;
     private final OpinionService opinionService;
 
     /**
@@ -158,12 +161,25 @@ public class EscPosTicketService {
         ctl(buf, 0x1B, 0x40); // ESC @ : inicializa la impresora
 
         ctl(buf, 0x1B, 0x61, 0x01); // alinear al centro
+        logoRaster(buf, tienda);
         ctl(buf, 0x1B, 0x45, 0x01); // negritas ON
         text(buf, wrap(tienda != null ? tienda.getName() : "RestoPOS") + "\n");
         ctl(buf, 0x1B, 0x45, 0x00); // negritas OFF
 
-        if (info != null && info.getRfc() != null && !info.getRfc().isBlank()) {
-            text(buf, "RFC: " + info.getRfc() + "\n");
+        // Datos de la tienda (Configuración > Datos de la tienda): los que estén capturados.
+        if (info != null) {
+            renglones(buf, info.getRazonSocial());
+            if (tiene(info.getRfc())) text(buf, "RFC: " + info.getRfc().trim() + "\n");
+            renglones(buf, info.getCalle());
+            renglones(buf, info.getColonia());
+            // "C.P. 06000, Localidad, Estado" en un solo bloque.
+            java.util.List<String> lugar = new java.util.ArrayList<>();
+            if (tiene(info.getCodigoPostal())) lugar.add("C.P. " + info.getCodigoPostal().trim());
+            if (tiene(info.getLocalidad())) lugar.add(info.getLocalidad().trim());
+            if (tiene(info.getEstado())) lugar.add(info.getEstado().trim());
+            renglones(buf, String.join(", ", lugar));
+            if (tiene(info.getTelefono())) renglones(buf, "Tel. " + info.getTelefono().trim());
+            renglones(buf, info.getPaginaWeb());
         }
         if (porPagar || etiqueta != null) {
             ctl(buf, 0x1B, 0x45, 0x01);
@@ -261,6 +277,11 @@ public class EscPosTicketService {
             text(buf, "Pague con este ticket en caja\n");
             ctl(buf, 0x1B, 0x45, 0x00);
         }
+        // Redes sociales y "otros datos" de la tienda, al pie.
+        if (info != null) {
+            renglones(buf, info.getRedesSociales());
+            renglones(buf, info.getNotasAdicionales());
+        }
         text(buf, "Gracias por su visita\n");
         ctl(buf, 0x1B, 0x61, 0x00);
         text(buf, "\n\n");
@@ -269,6 +290,89 @@ public class EscPosTicketService {
         // va el papel) algunas impresoras dejaban las 2 copias (cliente / comercio) unidas.
         ctl(buf, 0x1D, 0x56, 0x41, 0x10);
         return huboEfectivo;
+    }
+
+    /** ¿El dato viene capturado? */
+    private static boolean tiene(String s) {
+        return s != null && !s.isBlank();
+    }
+
+    /**
+     * Escribe un texto capturado por la tienda en renglones de {@value #WIDTH} caracteres,
+     * cortando por palabras (respeta los saltos de línea que traiga). Nada si viene vacío.
+     */
+    private void renglones(ByteArrayOutputStream buf, String texto) {
+        if (texto == null || texto.isBlank()) return;
+        for (String parrafo : texto.replace("\r", "").split("\n")) {
+            StringBuilder linea = new StringBuilder();
+            for (String palabra : parrafo.trim().split("\\s+")) {
+                if (palabra.isEmpty()) continue;
+                while (palabra.length() > WIDTH) { // palabra larguísima (p. ej. una URL)
+                    if (linea.length() > 0) { text(buf, linea + "\n"); linea.setLength(0); }
+                    text(buf, palabra.substring(0, WIDTH) + "\n");
+                    palabra = palabra.substring(WIDTH);
+                }
+                if (linea.length() > 0 && linea.length() + 1 + palabra.length() > WIDTH) {
+                    text(buf, linea + "\n");
+                    linea.setLength(0);
+                }
+                if (linea.length() > 0) linea.append(' ');
+                linea.append(palabra);
+            }
+            if (linea.length() > 0) text(buf, linea + "\n");
+        }
+    }
+
+    /** Ancho máximo del logo impreso, en puntos (el papel de 58 mm tiene 384). */
+    private static final int LOGO_ANCHO = 256;
+    /** Alto máximo del logo, en puntos, para que no gaste mucho papel. */
+    private static final int LOGO_ALTO = 160;
+
+    /**
+     * Logo de la tienda (el que se sube en Datos de la tienda) como imagen raster (GS v 0), en
+     * blanco y negro: lo transparente cuenta como blanco y lo oscuro se imprime. Si la tienda no
+     * tiene logo, o no se puede leer (p. ej. WEBP, que Java no abre sin un plugin), el ticket
+     * sale sin logo.
+     */
+    private void logoRaster(ByteArrayOutputStream buf, Tienda tienda) {
+        if (tienda == null || tienda.getLogoPath() == null || tienda.getLogoPath().isBlank()) return;
+        java.awt.image.BufferedImage img;
+        try {
+            java.nio.file.Path raiz = java.nio.file.Paths.get(uploadsDir).toAbsolutePath().normalize();
+            java.nio.file.Path archivo = raiz.resolve(tienda.getLogoPath().replaceFirst("^/uploads/", "")).normalize();
+            if (!archivo.startsWith(raiz) || !java.nio.file.Files.exists(archivo)) return;
+            img = javax.imageio.ImageIO.read(archivo.toFile());
+        } catch (Exception e) {
+            return;
+        }
+        if (img == null || img.getWidth() == 0 || img.getHeight() == 0) return;
+        double escala = Math.min(1.0 * LOGO_ANCHO / img.getWidth(), 1.0 * LOGO_ALTO / img.getHeight());
+        int ancho = Math.max(8, (int) Math.round(img.getWidth() * escala));
+        int alto = Math.max(1, (int) Math.round(img.getHeight() * escala));
+        // Se dibuja sobre fondo blanco (lo transparente queda blanco) y escalado con suavizado.
+        java.awt.image.BufferedImage lienzo = new java.awt.image.BufferedImage(ancho, alto, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = lienzo.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, ancho, alto);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(img, 0, 0, ancho, alto, null);
+        g.dispose();
+        int anchoBytes = (ancho + 7) / 8;
+        ctl(buf, 0x1D, 0x76, 0x30, 0x00, anchoBytes & 0xFF, (anchoBytes >> 8) & 0xFF, alto & 0xFF, (alto >> 8) & 0xFF);
+        for (int y = 0; y < alto; y++) {
+            for (int xb = 0; xb < anchoBytes; xb++) {
+                int b = 0;
+                for (int bit = 0; bit < 8; bit++) {
+                    int x = xb * 8 + bit;
+                    if (x >= ancho) continue;
+                    int rgb = lienzo.getRGB(x, y);
+                    int luz = (((rgb >> 16) & 0xFF) * 299 + ((rgb >> 8) & 0xFF) * 587 + (rgb & 0xFF) * 114) / 1000;
+                    if (luz < 160) b |= 0x80 >> bit; // oscuro = se imprime
+                }
+                buf.write(b);
+            }
+        }
+        text(buf, "\n");
     }
 
     /** Ancho del QR impreso, en puntos: cabe en papel de 58 mm (384 puntos) y de 80 mm. */
