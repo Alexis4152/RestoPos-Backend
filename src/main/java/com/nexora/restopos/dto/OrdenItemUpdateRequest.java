@@ -24,4 +24,7 @@ public class OrdenItemUpdateRequest {
     private Boolean consumoLocal;
     // Opcional: por qué se editó (ej. "el cliente regresó uno") — solo va a la auditoría.
     private String motivo;
+    // Solo supervisor: precio nuevo del platillo para esta línea (ya cambiado en el catálogo).
+    // null = se queda el precio que tenía.
+    private BigDecimal precioUnitario;
 }

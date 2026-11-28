@@ -78,6 +78,46 @@ public class ProductService {
         return productRepository.findFavoritos(tenantScope.scopeId(actor));
     }
 
+    /** Precio máximo de un platillo (cabe en la columna y evita errores de dedo enormes). */
+    public static final java.math.BigDecimal PRECIO_MAXIMO = new java.math.BigDecimal("99999.99");
+
+    /**
+     * Valida un precio de platillo capturado al tomar la orden: mayor a $0 y no exagerado.
+     * Validación propia (no del navegador), con mensajes claros.
+     */
+    public static java.math.BigDecimal validarPrecioVenta(java.math.BigDecimal precio) {
+        if (precio == null) throw new IllegalArgumentException("Escribe el precio del platillo");
+        java.math.BigDecimal p = precio.setScale(2, java.math.RoundingMode.HALF_UP);
+        if (p.signum() <= 0) throw new IllegalArgumentException("El precio debe ser mayor a $0");
+        if (p.compareTo(PRECIO_MAXIMO) > 0) throw new IllegalArgumentException("El precio es demasiado alto (máximo $99,999.99)");
+        return p;
+    }
+
+    /** Solo un supervisor (o el super admin) cambia el precio de un platillo al tomar la orden. */
+    public void exigirSupervisor(User actor) {
+        if (!tenantScope.isSupervisor(actor) && !tenantScope.isSuperAdmin(actor)) {
+            throw new org.springframework.security.access.AccessDeniedException("Solo un supervisor puede cambiar el precio del platillo");
+        }
+    }
+
+    /**
+     * Desde la toma de orden: el supervisor cambia el precio del platillo. Se guarda en el
+     * catálogo (lo que se pida de aquí en adelante sale con el precio nuevo) y queda en auditoría.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public Product cambiarPrecioVenta(Long id, java.math.BigDecimal precio, User actor) {
+        exigirSupervisor(actor);
+        java.math.BigDecimal nuevo = validarPrecioVenta(precio);
+        Product p = findById(id, actor); // valida la tienda del actor
+        java.math.BigDecimal anterior = p.getPrice();
+        if (anterior != null && anterior.compareTo(nuevo) == 0) return p;
+        p.setPrice(nuevo);
+        Product saved = productRepository.save(p);
+        auditoriaService.log(actor, "PRECIO_PLATILLO_VENTA", "Product", saved.getId(), anterior, nuevo,
+                saved.getName() + " (cambiado al tomar la orden)");
+        return saved;
+    }
+
     /** Marca o quita un platillo como favorito de la tienda (estrella al tomar la orden). */
     @org.springframework.transaction.annotation.Transactional
     public Product marcarFavorito(Long id, boolean favorito, User actor) {

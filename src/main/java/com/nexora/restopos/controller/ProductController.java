@@ -119,6 +119,18 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.ok(todos, null));
     }
 
+    /**
+     * Supervisor, al tomar la orden: cambia el precio del platillo ({"price": 120}). Se guarda en
+     * el catálogo; mayor a $0 (lo valida el servicio).
+     */
+    @PatchMapping("/{id}/precio")
+    @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'TAKEAWAY')")
+    public ResponseEntity<ApiResponse<Product>> cambiarPrecioVenta(@PathVariable Long id,
+                                                                   @RequestBody java.util.Map<String, java.math.BigDecimal> body,
+                                                                   @AuthenticationPrincipal User actor) {
+        return ResponseEntity.ok(ApiResponse.ok(productService.cambiarPrecioVenta(id, body.get("price"), actor), "Precio actualizado"));
+    }
+
     /** Marca ({"favorito": true}) o quita un platillo de los favoritos de la tienda. */
     @PatchMapping("/{id}/favorito")
     @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'TAKEAWAY', 'MENU')")

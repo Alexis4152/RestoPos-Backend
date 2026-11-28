@@ -1265,6 +1265,19 @@ public class OrdenService {
             throw new IllegalStateException("No se pueden cambiar los modificadores: el producto ya se incluyó en una cuenta");
         }
 
+        // Supervisor: precio nuevo del platillo en esta línea (el catálogo ya se cambió aparte).
+        BigDecimal precioAnterior = item.getPrecioUnitario();
+        boolean cambiaPrecio = req.getPrecioUnitario() != null
+                && (precioAnterior == null || req.getPrecioUnitario().compareTo(precioAnterior) != 0);
+        if (cambiaPrecio) {
+            productService.exigirSupervisor(actor);
+            BigDecimal nuevo = ProductService.validarPrecioVenta(req.getPrecioUnitario());
+            if (facturada.signum() > 0) {
+                throw new IllegalStateException("No se puede cambiar el precio: el producto ya se incluyó en una cuenta");
+            }
+            item.setPrecioUnitario(nuevo);
+        }
+
         String anterior = describirItem(item);
 
         BigDecimal extrasUnitario;
@@ -1306,6 +1319,10 @@ public class OrdenService {
         ordenRepository.save(orden);
         auditoriaService.log(actor, "EDITAR_ITEM_ORDEN", "OrdenDetalle", saved.getId(), anterior, describirItem(saved),
                 req.getMotivo() != null && !req.getMotivo().isBlank() ? req.getMotivo().trim() : null);
+        if (cambiaPrecio) {
+            auditoriaService.log(actor, "PRECIO_ITEM_ORDEN", "OrdenDetalle", saved.getId(), precioAnterior, saved.getPrecioUnitario(),
+                    "Orden #" + orden.getId() + " · " + saved.getProductoNombre());
+        }
         return saved;
     }
 
