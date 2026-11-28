@@ -14,20 +14,16 @@ import java.util.List;
 /** Repositorio de {@link Orden}. */
 public interface OrdenRepository extends JpaRepository<Orden, Long> {
 
-    /**
-     * Datos de cliente de los pedidos recientes de una tienda que coinciden por teléfono (solo
-     * dígitos, {@code digitos}) o por nombre ({@code nombre} en minúsculas); '' = no buscar por ese.
-     * Columnas: cliente_nombre, cliente_telefono, calle, colonia, codigo_postal, direccion, opened_at.
-     */
-    @Query(nativeQuery = true, value = "SELECT o.cliente_nombre, o.cliente_telefono, o.calle, o.colonia, o.codigo_postal, " +
-            "o.direccion, o.opened_at FROM ordenes o " +
-            "WHERE o.tienda_id = :tiendaId AND o.opened_at >= :desde AND o.estado <> 'CANCELADA' " +
-            "AND o.cliente_nombre IS NOT NULL AND btrim(o.cliente_nombre) <> '' " +
-            "AND ((:digitos <> '' AND regexp_replace(coalesce(o.cliente_telefono, ''), '[^0-9]', '', 'g') LIKE '%' || :digitos || '%') " +
-            "  OR (:nombre <> '' AND lower(o.cliente_nombre) LIKE '%' || :nombre || '%')) " +
-            "ORDER BY o.opened_at DESC LIMIT 300")
-    List<Object[]> buscarDatosCliente(@Param("tiendaId") Long tiendaId, @Param("desde") LocalDateTime desde,
-                                      @Param("digitos") String digitos, @Param("nombre") String nombre);
+    /** [id de la ficha, pedidos no cancelados] de las fichas del directorio dadas. */
+    @Query("SELECT o.clienteDirectorio.id, COUNT(o) FROM Orden o WHERE o.clienteDirectorio.id IN :ids " +
+            "AND o.estado <> com.nexora.restopos.model.OrdenEstado.CANCELADA GROUP BY o.clienteDirectorio.id")
+    List<Object[]> contarPorDirectorio(@Param("ids") java.util.Collection<Long> ids);
+
+    /** Pasa los pedidos de una ficha del directorio a otra (al juntar dos fichas de la misma persona). */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE Orden o SET o.clienteDirectorio = :nueva WHERE o.clienteDirectorio = :vieja")
+    int moverDeDirectorio(@Param("vieja") com.nexora.restopos.model.ClienteDirectorio vieja,
+                          @Param("nueva") com.nexora.restopos.model.ClienteDirectorio nueva);
 
     /** Órdenes ya cobradas antes de {@code antes} que siguen abiertas (falta marcar la entrega). */
     List<Orden> findByPagadoAtBeforeAndEstadoNotIn(java.time.LocalDateTime antes,

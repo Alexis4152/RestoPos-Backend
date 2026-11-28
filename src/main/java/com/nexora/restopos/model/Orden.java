@@ -162,6 +162,12 @@ public class Orden {
     @JoinColumn(name = "cliente_id")
     private Cliente cliente;
 
+    // Ficha del directorio de clientes de la tienda (pedidos de caja con teléfono). null = sin ficha.
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cliente_directorio_id")
+    private ClienteDirectorio clienteDirectorio;
+
     // Reseña que deja el cliente registrado cuando su pedido ya terminó (ver ClienteService#resenar).
     private Integer resenaEstrellas;
 

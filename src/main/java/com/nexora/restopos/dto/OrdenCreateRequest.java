@@ -14,6 +14,9 @@ public class OrdenCreateRequest {
     // Cliente registrado (página web) elegido al autocompletar: el pedido se liga a su cuenta.
     // null = se busca por el teléfono capturado.
     private Long clienteId;
+    // Ficha del directorio de clientes elegida al autocompletar: se actualiza con los datos de
+    // este pedido (aunque haya cambiado de teléfono). null = se busca por el teléfono.
+    private Long clienteDirectorioId;
     @Min(1)
     private Integer numeroComensales = 1;
     private String notas;

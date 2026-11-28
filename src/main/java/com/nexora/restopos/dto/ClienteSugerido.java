@@ -1,14 +1,12 @@
 package com.nexora.restopos.dto;
 
-import java.time.LocalDateTime;
-
 /**
- * Cliente sugerido al capturar un pedido (autocompletar nombre, teléfono y la última dirección).
- * Sale de los pedidos anteriores de la tienda y de los clientes registrados en la página web.
+ * Cliente sugerido al capturar un pedido: sus datos más recientes (nombre, teléfono y la última
+ * dirección) para autocompletar.
  *
- * @param clienteId    cliente registrado en la página web, o null si solo hay pedidos
- * @param pedidos      cuántos pedidos tiene en la tienda (últimos 12 meses)
- * @param ultimoPedido fecha del pedido más reciente, o null si solo está registrado
+ * @param id        ficha del cliente en el directorio de la tienda, o null si solo tiene cuenta web
+ * @param clienteId cuenta en la página web, o null si no tiene
+ * @param pedidos   cuántos pedidos ha hecho en caja
  */
-public record ClienteSugerido(Long clienteId, String nombre, String telefono, String calle, String colonia,
-                              String codigoPostal, String direccion, int pedidos, LocalDateTime ultimoPedido) {}
+public record ClienteSugerido(Long id, Long clienteId, String nombre, String telefono, String calle, String colonia,
+                              String codigoPostal, String direccion, int pedidos) {}
