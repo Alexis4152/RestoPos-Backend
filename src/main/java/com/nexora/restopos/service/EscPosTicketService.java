@@ -199,6 +199,7 @@ public class EscPosTicketService {
         TiendaInfo info = tienda != null ? tiendaInfoRepository.findByTiendaId(tienda.getId()).orElse(null) : null;
 
         ctl(buf, 0x1B, 0x40); // ESC @ : inicializa la impresora
+        buf.writeBytes(com.nexora.restopos.util.EscPosTexto.TABLA_PC850); // acentos y eñes
 
         ctl(buf, 0x1B, 0x61, 0x01); // alinear al centro
         logoRaster(buf, tienda);
@@ -472,9 +473,9 @@ public class EscPosTicketService {
         for (int c : codes) buf.write(c);
     }
 
-    /** Texto en ISO-8859-1 (Latin-1) — la codificación que la mayoría de impresoras ESC/POS esperan por default. */
+    /** Texto en la tabla PC850 (la que se elige al inicio de cada copia): acentos y eñes bien impresos. */
     private void text(ByteArrayOutputStream buf, String s) {
-        buf.writeBytes(s.getBytes(StandardCharsets.ISO_8859_1));
+        buf.writeBytes(com.nexora.restopos.util.EscPosTexto.bytes(s));
     }
 
     private static String toHex(byte[] bytes) {

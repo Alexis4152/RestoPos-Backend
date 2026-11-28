@@ -28,6 +28,7 @@ public class ComandaTicketService {
     public String build(Comanda comanda, Orden orden, List<OrdenDetalle> lineas) {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         ctl(buf, 0x1B, 0x40);                 // ESC @ : inicializa
+        buf.writeBytes(com.nexora.restopos.util.EscPosTexto.TABLA_PC850); // acentos y eñes
         ctl(buf, 0x1B, 0x61, 0x01);           // centro
         // Mismo tamaño de letra que el ticket de venta (normal); los encabezados van en negritas.
         ctl(buf, 0x1D, 0x21, 0x00);           // tamaño normal
@@ -141,14 +142,9 @@ public class ComandaTicketService {
         for (int c : codes) buf.write(c);
     }
 
-    /** Latin-1 (lo que esperan casi todas las térmicas); lo que no cabe ahí se cambia por su letra base. */
+    /** Texto en la tabla PC850 (la que se elige al inicio): acentos y eñes bien impresos. */
     private static void text(ByteArrayOutputStream buf, String s) {
-        StringBuilder out = new StringBuilder(s.length());
-        for (char ch : s.toCharArray()) {
-            if (ch <= 0xFF) out.append(ch);
-            else out.append(Normalizer.normalize(String.valueOf(ch), Normalizer.Form.NFD).replaceAll("[^\\x00-\\xFF]", ""));
-        }
-        buf.writeBytes(out.toString().getBytes(StandardCharsets.ISO_8859_1));
+        buf.writeBytes(com.nexora.restopos.util.EscPosTexto.bytes(s));
     }
 
     private static String toHex(byte[] bytes) {
