@@ -11,6 +11,9 @@ public class OrdenCreateRequest {
     // Mesero a cuyo nombre queda la orden cuando la abre alguien más (cajero, admin...).
     // null = queda a nombre de quien la abre.
     private Long meseroId;
+    // Cliente registrado (página web) elegido al autocompletar: el pedido se liga a su cuenta.
+    // null = se busca por el teléfono capturado.
+    private Long clienteId;
     @Min(1)
     private Integer numeroComensales = 1;
     private String notas;

@@ -14,6 +14,21 @@ import java.util.List;
 /** Repositorio de {@link Orden}. */
 public interface OrdenRepository extends JpaRepository<Orden, Long> {
 
+    /**
+     * Datos de cliente de los pedidos recientes de una tienda que coinciden por teléfono (solo
+     * dígitos, {@code digitos}) o por nombre ({@code nombre} en minúsculas); '' = no buscar por ese.
+     * Columnas: cliente_nombre, cliente_telefono, calle, colonia, codigo_postal, direccion, opened_at.
+     */
+    @Query(nativeQuery = true, value = "SELECT o.cliente_nombre, o.cliente_telefono, o.calle, o.colonia, o.codigo_postal, " +
+            "o.direccion, o.opened_at FROM ordenes o " +
+            "WHERE o.tienda_id = :tiendaId AND o.opened_at >= :desde AND o.estado <> 'CANCELADA' " +
+            "AND o.cliente_nombre IS NOT NULL AND btrim(o.cliente_nombre) <> '' " +
+            "AND ((:digitos <> '' AND regexp_replace(coalesce(o.cliente_telefono, ''), '[^0-9]', '', 'g') LIKE '%' || :digitos || '%') " +
+            "  OR (:nombre <> '' AND lower(o.cliente_nombre) LIKE '%' || :nombre || '%')) " +
+            "ORDER BY o.opened_at DESC LIMIT 300")
+    List<Object[]> buscarDatosCliente(@Param("tiendaId") Long tiendaId, @Param("desde") LocalDateTime desde,
+                                      @Param("digitos") String digitos, @Param("nombre") String nombre);
+
     /** Órdenes ya cobradas antes de {@code antes} que siguen abiertas (falta marcar la entrega). */
     List<Orden> findByPagadoAtBeforeAndEstadoNotIn(java.time.LocalDateTime antes,
                                                    java.util.Collection<com.nexora.restopos.model.OrdenEstado> estados);

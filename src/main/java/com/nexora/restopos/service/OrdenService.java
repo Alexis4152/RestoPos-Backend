@@ -403,6 +403,94 @@ public class OrdenService {
         orden.setCodigoPostal(d != null ? d.codigoPostal() : null);
     }
 
+    /** Últimos 10 dígitos de un teléfono (para comparar sin lada, espacios ni guiones), o "" si tiene menos de 7. */
+    private static String telefonoClave(String telefono) {
+        String d = telefono == null ? "" : telefono.replaceAll("\\D", "");
+        if (d.length() < 7) return "";
+        return d.length() > 10 ? d.substring(d.length() - 10) : d;
+    }
+
+    /** Cliente registrado activo de la tienda: por id (debe ser de la tienda) o, si no, por teléfono. */
+    private Cliente clienteDelPedido(Long clienteId, Tienda tienda, String telefono) {
+        if (tienda == null) return null;
+        if (clienteId != null) {
+            return clienteRepository.findById(clienteId)
+                    .filter(c -> c.getTienda() != null && c.getTienda().getId().equals(tienda.getId()) && Boolean.TRUE.equals(c.getIsActive()))
+                    .orElseThrow(() -> new IllegalArgumentException("Ese cliente no es de esta tienda"));
+        }
+        String clave = telefonoClave(telefono);
+        if (clave.isEmpty()) return null;
+        return clienteRepository.findAllByTiendaIdAndIsActiveTrue(tienda.getId()).stream()
+                .filter(c -> clave.equals(telefonoClave(c.getTelefono())))
+                .findFirst().orElse(null);
+    }
+
+    /**
+     * Sugerencias para autocompletar el cliente al capturar un pedido: busca por teléfono (4+
+     * dígitos) o por nombre (3+ letras) en los pedidos de la tienda de los últimos 12 meses y en
+     * sus clientes registrados. Junta a la misma persona por teléfono y devuelve sus datos con la
+     * ÚLTIMA dirección que usó. Máximo 8, los más recientes primero.
+     */
+    public List<com.nexora.restopos.dto.ClienteSugerido> sugerirClientes(String q, User actor) {
+        Tienda tienda = tenantScope.tiendaForWrite(actor);
+        String texto = q == null ? "" : q.trim();
+        if (tienda == null || texto.isEmpty()) return List.of();
+        String digitos = texto.replaceAll("\\D", "");
+        boolean tieneLetras = texto.chars().anyMatch(Character::isLetter);
+        String porTel = !tieneLetras && digitos.length() >= 4 ? digitos : "";
+        String porNombre = tieneLetras && texto.length() >= 3 ? texto.toLowerCase() : "";
+        if (porTel.isEmpty() && porNombre.isEmpty()) return List.of();
+
+        // Agrupa por teléfono (o por nombre si no hay teléfono); el primero que llega es el más reciente.
+        java.util.LinkedHashMap<String, Object[]> grupos = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Integer> conteo = new java.util.HashMap<>();
+        java.util.Map<String, String[]> direccion = new java.util.HashMap<>();
+        for (Object[] r : ordenRepository.buscarDatosCliente(tienda.getId(), LocalDateTime.now().minusMonths(12), porTel, porNombre)) {
+            String nombre = (String) r[0], tel = (String) r[1];
+            String clave = !telefonoClave(tel).isEmpty() ? "t" + telefonoClave(tel) : "n" + nombre.trim().toLowerCase();
+            grupos.putIfAbsent(clave, r);
+            conteo.merge(clave, 1, Integer::sum);
+            // Última dirección usada (la del pedido más reciente que sí traía dirección).
+            if (r[5] != null && !direccion.containsKey(clave)) {
+                direccion.put(clave, new String[]{(String) r[2], (String) r[3], (String) r[4], (String) r[5]});
+            }
+        }
+        java.util.List<com.nexora.restopos.dto.ClienteSugerido> out = new java.util.ArrayList<>();
+        java.util.Set<String> usados = new java.util.HashSet<>();
+        List<Cliente> registrados = clienteRepository.findAllByTiendaIdAndIsActiveTrue(tienda.getId());
+        for (var e : grupos.entrySet()) {
+            Object[] r = e.getValue();
+            String[] d = direccion.get(e.getKey());
+            String clave = telefonoClave((String) r[1]);
+            Cliente reg = clave.isEmpty() ? null
+                    : registrados.stream().filter(c -> clave.equals(telefonoClave(c.getTelefono()))).findFirst().orElse(null);
+            if (reg != null) usados.add("c" + reg.getId());
+            out.add(new com.nexora.restopos.dto.ClienteSugerido(reg != null ? reg.getId() : null, (String) r[0], (String) r[1],
+                    d != null ? d[0] : reg != null ? reg.getCalle() : null,
+                    d != null ? d[1] : reg != null ? reg.getColonia() : null,
+                    d != null ? d[2] : reg != null ? reg.getCodigoPostal() : null,
+                    d != null ? d[3] : reg != null ? reg.getDireccion() : null,
+                    conteo.get(e.getKey()), toLocalDateTime(r[6])));
+        }
+        // Registrados que coinciden pero no tienen pedidos recientes.
+        for (Cliente c : registrados) {
+            if (usados.contains("c" + c.getId())) continue;
+            boolean coincide = (!porTel.isEmpty() && c.getTelefono() != null && c.getTelefono().replaceAll("\\D", "").contains(porTel))
+                    || (!porNombre.isEmpty() && c.getNombre() != null && c.getNombre().toLowerCase().contains(porNombre));
+            if (coincide) {
+                out.add(new com.nexora.restopos.dto.ClienteSugerido(c.getId(), c.getNombre(), c.getTelefono(), c.getCalle(),
+                        c.getColonia(), c.getCodigoPostal(), c.getDireccion(), 0, null));
+            }
+        }
+        return out.stream().limit(8).toList();
+    }
+
+    private static LocalDateTime toLocalDateTime(Object v) {
+        if (v instanceof LocalDateTime l) return l;
+        if (v instanceof java.sql.Timestamp t) return t.toLocalDateTime();
+        return null;
+    }
+
     /** Pedidos web de la tienda del actor que nadie ha aceptado ni rechazado todavía. */
     public List<Orden> findPedidosWebPorAceptar(User actor) {
         return ordenRepository.findPedidosWebPorAceptar(tenantScope.scopeId(actor));
@@ -814,6 +902,19 @@ public class OrdenService {
         ponerDireccion(orden, dir);
         orden.setClienteNombre(mesa == null || ("COMER_AQUI".equals(tipo) && !clienteNombre.isEmpty()) ? clienteNombre : null);
         orden.setClienteTelefono(mesa == null && !clienteTelefono.isEmpty() ? clienteTelefono : null);
+        // Cliente registrado en la página web: el elegido al autocompletar o el de ese teléfono.
+        Cliente registrado = clienteDelPedido(req.getClienteId(), tiendaOrden, clienteTelefono);
+        if (registrado != null) {
+            orden.setCliente(registrado);
+            // A domicilio con otra dirección: se le actualiza (la última dirección que usó).
+            if (domicilio && dir != null && dir.completa() != null) {
+                registrado.setCalle(dir.calle());
+                registrado.setColonia(dir.colonia());
+                registrado.setCodigoPostal(dir.codigoPostal());
+                registrado.setDireccion(dir.completa());
+                clienteRepository.save(registrado);
+            }
+        }
         // DOMICILIO: aparece en la pantalla de Entregas para que un repartidor la lleve.
         orden.setTipoEntrega(tipo);
         // Sin seguimiento del repartidor en esta tienda: se cobra y entrega como para llevar.

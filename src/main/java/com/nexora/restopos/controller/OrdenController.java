@@ -44,6 +44,13 @@ public class OrdenController {
      * Órdenes para llevar (sin mesa) activas — ni pagadas ni canceladas —, más antiguas
      * primero, para el tablero del módulo "Para llevar".
      */
+    /** Clientes sugeridos al capturar un pedido (autocompletar por nombre o teléfono). */
+    @GetMapping("/clientes-sugeridos")
+    public ResponseEntity<ApiResponse<List<com.nexora.restopos.dto.ClienteSugerido>>> clientesSugeridos(
+            @RequestParam(required = false) String q, @AuthenticationPrincipal User actor) {
+        return ResponseEntity.ok(ApiResponse.ok(ordenService.sugerirClientes(q, actor), null));
+    }
+
     /** Meseros activos de la tienda, para asignarles una orden que abre alguien más. */
     @GetMapping("/meseros")
     public ResponseEntity<ApiResponse<List<com.nexora.restopos.dto.UsuarioResumen>>> meseros(@AuthenticationPrincipal User actor) {
