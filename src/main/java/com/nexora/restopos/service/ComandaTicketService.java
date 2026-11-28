@@ -15,8 +15,9 @@ import java.util.List;
 
 /**
  * Ticket de comanda (lo que se mandó de una orden) en ESC/POS, para la impresora de cocina o
- * la de tickets. Sin precios: solo qué preparar, para quién y con qué notas — en letra grande
- * para que se lea de lejos en la cocina. Mismo ancho (32 columnas) que el ticket de cuenta.
+ * la de tickets. Sin precios: solo qué preparar, para quién y con qué notas. Los platillos van
+ * en letra grande (doble alto) para que se lean de lejos en la cocina; lo demás en tamaño normal.
+ * Mismo ancho (32 columnas) que el ticket de cuenta.
  */
 @Service
 public class ComandaTicketService {
@@ -47,9 +48,12 @@ public class ComandaTicketService {
         text(buf, "-".repeat(WIDTH) + "\n");
 
         for (OrdenDetalle d : lineas) {
-            ctl(buf, 0x1B, 0x45, 0x01);       // cantidad y platillo en negritas
+            // Cantidad y platillo en letra grande (doble alto, mismo ancho: caben las 32 columnas) y negritas.
+            ctl(buf, 0x1D, 0x21, 0x01);       // GS ! : doble alto
+            ctl(buf, 0x1B, 0x45, 0x01);
             for (String l : partir(cantidad(d.getCantidad()) + " x " + d.getProductoNombre())) text(buf, l + "\n");
             ctl(buf, 0x1B, 0x45, 0x00);
+            ctl(buf, 0x1D, 0x21, 0x00);       // tamaño normal para opciones, comensal y notas
             if (d.getModificadores() != null) {
                 // Cocina ve cada opción por su nombre ("Cebolla x3"); lo de un grupo de Extras sale como
                 // "Extra Verduras" para que se distinga de lo que ya lleva el platillo.

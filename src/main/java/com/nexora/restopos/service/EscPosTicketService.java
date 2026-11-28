@@ -322,7 +322,14 @@ public class EscPosTicketService {
             renglones(buf, info.getRedesSociales());
             renglones(buf, info.getNotasAdicionales());
         }
-        text(buf, "Gracias por su visita\n");
+        // Cierre del ticket: "Buen provecho" en negritas y abajo el agradecimiento subrayado.
+        text(buf, "\n");
+        ctl(buf, 0x1B, 0x45, 0x01);            // negritas ON
+        text(buf, "Buen provecho\n");
+        ctl(buf, 0x1B, 0x45, 0x00);            // negritas OFF
+        ctl(buf, 0x1B, 0x2D, 0x01);            // ESC - 1 : subrayado ON
+        renglones(buf, "Muchas gracias por su preferencia");
+        ctl(buf, 0x1B, 0x2D, 0x00);            // subrayado OFF
         ctl(buf, 0x1B, 0x61, 0x00);
         text(buf, "\n\n");
         // GS V A n : avanza el papel hasta la cuchilla (+ n puntos) y hace corte COMPLETO al
@@ -364,12 +371,12 @@ public class EscPosTicketService {
         }
     }
 
-    /** Ancho máximo del logo impreso, en puntos: 256 en 58 mm (384 de ancho), 384 en 80 mm (576). */
+    /** Ancho máximo del logo impreso, en puntos: todo el papel (384 en 58 mm, 576 en 80 mm). */
     private static int logoAncho() {
-        return ancho() >= 48 ? 384 : 256;
+        return ancho() >= 48 ? 576 : 384;
     }
     /** Alto máximo del logo, en puntos, para que no gaste mucho papel. */
-    private static final int LOGO_ALTO = 160;
+    private static final int LOGO_ALTO = 320;
 
     /**
      * Logo de la tienda (el que se sube en Datos de la tienda) como imagen raster (GS v 0), en
