@@ -213,9 +213,9 @@ public class EscPosTicketService {
             if (tiene(info.getRfc())) text(buf, "RFC: " + info.getRfc().trim() + "\n");
             renglones(buf, info.getCalle());
             renglones(buf, info.getColonia());
-            // "C.P. 06000, Localidad, Estado" en un solo bloque.
+            // "C.P. 06000" en su renglón y abajo "Localidad, Estado".
+            if (tiene(info.getCodigoPostal())) text(buf, "C.P. " + info.getCodigoPostal().trim() + "\n");
             java.util.List<String> lugar = new java.util.ArrayList<>();
-            if (tiene(info.getCodigoPostal())) lugar.add("C.P. " + info.getCodigoPostal().trim());
             if (tiene(info.getLocalidad())) lugar.add(info.getLocalidad().trim());
             if (tiene(info.getEstado())) lugar.add(info.getEstado().trim());
             renglones(buf, String.join(", ", lugar));
@@ -397,6 +397,8 @@ public class EscPosTicketService {
             return;
         }
         if (img == null || img.getWidth() == 0 || img.getHeight() == 0) return;
+        img = recortarMargen(img);
+        if (img == null) return; // el logo no tiene nada oscuro que imprimir
         double escala = Math.min(1.0 * logoAncho() / img.getWidth(), 1.0 * LOGO_ALTO / img.getHeight());
         int ancho = Math.max(8, (int) Math.round(img.getWidth() * escala));
         int alto = Math.max(1, (int) Math.round(img.getHeight() * escala));
@@ -423,7 +425,38 @@ public class EscPosTicketService {
                 buf.write(b);
             }
         }
-        text(buf, "\n");
+        // Sin renglón en blanco: la imagen ya avanza el papel, el nombre de la tienda va pegado.
+    }
+
+    /**
+     * Quita el margen blanco o transparente alrededor del logo (muchos logos traen mucho espacio
+     * vacío arriba y abajo), para que salga pegado a los datos de la tienda.
+     *
+     * @return el logo recortado a lo que sí se imprime, o {@code null} si no tiene nada oscuro
+     */
+    private static java.awt.image.BufferedImage recortarMargen(java.awt.image.BufferedImage img) {
+        int w = img.getWidth(), h = img.getHeight();
+        java.awt.image.BufferedImage plano = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = plano.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, w, h);
+        g.drawImage(img, 0, 0, null);
+        g.dispose();
+        int x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int rgb = plano.getRGB(x, y);
+                int luz = (((rgb >> 16) & 0xFF) * 299 + ((rgb >> 8) & 0xFF) * 587 + (rgb & 0xFF) * 114) / 1000;
+                if (luz < 160) {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+            }
+        }
+        if (x1 < 0) return null;
+        return plano.getSubimage(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     }
 
     /** Ancho del QR impreso, en puntos: cabe en papel de 58 mm (384 puntos) y de 80 mm. */
