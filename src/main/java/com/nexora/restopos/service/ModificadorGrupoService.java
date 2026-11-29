@@ -36,6 +36,7 @@ public class ModificadorGrupoService {
     private final ModificadorOpcionRepository modificadorOpcionRepository;
     private final ProductService productService;
     private final AuditoriaService auditoriaService;
+    private final com.nexora.restopos.security.TenantScope tenantScope;
 
     public List<ModificadorGrupo> findAllByProducto(Long productoId, User actor) {
         productService.findById(productoId, actor);
@@ -281,6 +282,79 @@ public class ModificadorGrupoService {
         auditoriaService.log(actor, "NUEVO_EXTRA", "ModificadorOpcion", saved.getId(), null, precio,
                 grupo.getProducto().getName() + " · " + grupo.getNombre() + " · " + saved.getNombre());
         return saved;
+    }
+
+    /** Precio máximo de una opción (cabe en la columna y evita errores de dedo enormes). */
+    private static final java.math.BigDecimal PRECIO_OPCION_MAXIMO = new java.math.BigDecimal("99999.99");
+
+    /** Cambiar o quitar opciones del platillo al tomar la orden: solo el supervisor. */
+    private void exigirSupervisor(User actor) {
+        if (!tenantScope.isSupervisor(actor)) {
+            throw new org.springframework.security.access.AccessDeniedException("Solo un supervisor puede cambiar las opciones del platillo");
+        }
+    }
+
+    /** La opción activa, con su grupo activo (validando la tienda del actor). */
+    private ModificadorOpcion opcionActiva(Long opcionId, User actor) {
+        ModificadorOpcion opcion = modificadorOpcionRepository.findById(opcionId)
+                .filter(o -> Boolean.TRUE.equals(o.getIsActive()))
+                .orElseThrow(() -> new IllegalArgumentException("Esa opción ya no existe"));
+        ModificadorGrupo grupo = findById(opcion.getGrupo().getId(), actor);
+        if (!Boolean.TRUE.equals(grupo.getIsActive())) throw new IllegalArgumentException("Ese grupo ya no existe");
+        return opcion;
+    }
+
+    /**
+     * Supervisor, al tomar la orden: cambia el nombre y el precio de una opción del platillo (de
+     * cualquier grupo). Se guarda en el catálogo: lo que se pida de aquí en adelante sale así.
+     * Queda en auditoría.
+     */
+    @Transactional
+    public ModificadorOpcion editarOpcionVenta(Long opcionId, ExtrasVentaDtos.Opcion req, User actor) {
+        exigirSupervisor(actor);
+        ModificadorOpcion opcion = opcionActiva(opcionId, actor);
+        ModificadorGrupo grupo = opcion.getGrupo();
+        String nombre = req.nombre() == null ? "" : req.nombre().trim();
+        if (nombre.isEmpty()) throw new IllegalArgumentException("Escribe el nombre de la opción");
+        if (nombre.length() > 100) throw new IllegalArgumentException("El nombre no puede tener más de 100 caracteres");
+        if (req.precioExtra() == null) throw new IllegalArgumentException("Escribe el precio de la opción");
+        java.math.BigDecimal precio = req.precioExtra().setScale(2, java.math.RoundingMode.HALF_UP);
+        if (precio.signum() < 0) throw new IllegalArgumentException("El precio no puede ser negativo");
+        if (precio.compareTo(PRECIO_OPCION_MAXIMO) > 0) throw new IllegalArgumentException("El precio es demasiado alto (máximo $99,999.99)");
+        boolean repetido = grupo.getOpciones().stream()
+                .anyMatch(o -> !o.getId().equals(opcion.getId()) && Boolean.TRUE.equals(o.getIsActive())
+                        && o.getNombre().trim().equalsIgnoreCase(nombre));
+        if (repetido) throw new IllegalArgumentException("\"" + nombre + "\" ya está en " + grupo.getNombre());
+
+        String antes = opcion.getNombre() + " $" + opcion.getPrecioExtra();
+        if (opcion.getNombre().equals(nombre) && opcion.getPrecioExtra().compareTo(precio) == 0) return opcion;
+        opcion.setNombre(nombre);
+        opcion.setPrecioExtra(precio);
+        ModificadorOpcion saved = modificadorOpcionRepository.save(opcion);
+        auditoriaService.log(actor, "OPCION_EDITADA_VENTA", "ModificadorOpcion", saved.getId(), antes,
+                saved.getNombre() + " $" + saved.getPrecioExtra(),
+                grupo.getProducto().getName() + " · " + grupo.getNombre() + " (cambiada al tomar la orden)");
+        return saved;
+    }
+
+    /**
+     * Supervisor, al tomar la orden: quita una opción del platillo en el catálogo (borrado suave:
+     * ya no se ofrece; lo ya pedido no cambia). Un grupo obligatorio conserva al menos una opción.
+     */
+    @Transactional
+    public void quitarOpcionVenta(Long opcionId, User actor) {
+        exigirSupervisor(actor);
+        ModificadorOpcion opcion = opcionActiva(opcionId, actor);
+        ModificadorGrupo grupo = opcion.getGrupo();
+        long activas = grupo.getOpciones().stream().filter(o -> Boolean.TRUE.equals(o.getIsActive())).count();
+        if (Boolean.TRUE.equals(grupo.getObligatorio()) && activas <= 1) {
+            throw new IllegalStateException(grupo.getNombre() + " es obligatorio: debe quedar al menos una opción");
+        }
+        opcion.setIsActive(false);
+        modificadorOpcionRepository.save(opcion);
+        auditoriaService.log(actor, "OPCION_QUITADA_VENTA", "ModificadorOpcion", opcion.getId(),
+                opcion.getNombre() + " $" + opcion.getPrecioExtra(), null,
+                grupo.getProducto().getName() + " · " + grupo.getNombre() + " (quitada al tomar la orden)");
     }
 
     /** El grupo (validando la tienda del actor), que debe estar activo y ser de Extras. */

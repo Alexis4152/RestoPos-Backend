@@ -23,6 +23,9 @@ public final class ExtrasVentaDtos {
             @DecimalMax(value = "9999", message = "El precio es demasiado alto")
             BigDecimal precioExtra) {}
 
+    /** Supervisor, al tomar la orden: nombre y precio nuevos de una opción del platillo (los valida el servicio). */
+    public record Opcion(String nombre, BigDecimal precioExtra) {}
+
     /** Extra nuevo para el grupo. */
     public record Nuevo(
             @NotBlank(message = "Escribe el nombre del extra")

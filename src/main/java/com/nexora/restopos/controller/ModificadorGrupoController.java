@@ -78,6 +78,23 @@ public class ModificadorGrupoController {
         return ResponseEntity.ok(ApiResponse.ok(modificadorGrupoService.cambiarPrecioExtra(id, req, actor), "Precio guardado"));
     }
 
+    /** Supervisor, al tomar la orden: nombre y precio nuevos de una opción ({"nombre", "precioExtra"}). */
+    @PatchMapping("/api/modificador-opciones/{id}")
+    @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'TAKEAWAY')")
+    public ResponseEntity<ApiResponse<com.nexora.restopos.model.ModificadorOpcion>> editarOpcionVenta(
+            @PathVariable Long id, @RequestBody com.nexora.restopos.dto.ExtrasVentaDtos.Opcion req,
+            @AuthenticationPrincipal User actor) {
+        return ResponseEntity.ok(ApiResponse.ok(modificadorGrupoService.editarOpcionVenta(id, req, actor), "Opción guardada"));
+    }
+
+    /** Supervisor, al tomar la orden: quita la opción del platillo (ya no se ofrece). */
+    @DeleteMapping("/api/modificador-opciones/{id}")
+    @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'TAKEAWAY')")
+    public ResponseEntity<ApiResponse<Void>> quitarOpcionVenta(@PathVariable Long id, @AuthenticationPrincipal User actor) {
+        modificadorGrupoService.quitarOpcionVenta(id, actor);
+        return ResponseEntity.ok(ApiResponse.ok(null, "Opción quitada"));
+    }
+
     /** Grupo de Extras: agregar un extra nuevo (nombre y precio) desde la toma de orden. */
     @PostMapping("/api/modificador-grupos/{id}/extras")
     @PreAuthorize("@sectionAccess.checkAny('MENU', 'ORDERS', 'TAKEAWAY')")
