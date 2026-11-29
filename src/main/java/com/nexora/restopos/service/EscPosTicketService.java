@@ -425,7 +425,8 @@ public class EscPosTicketService {
                 buf.write(b);
             }
         }
-        // Sin renglón en blanco: la imagen ya avanza el papel, el nombre de la tienda va pegado.
+        // Un renglón en blanco de separación entre el logo y los datos de la tienda.
+        text(buf, "\n");
     }
 
     /**
