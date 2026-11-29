@@ -16,7 +16,19 @@ import java.text.Normalizer;
  */
 public final class EscPosTexto {
 
-    private static final Charset CP850 = Charset.forName("IBM850");
+    /**
+     * PC850. Si el Java del servidor no la trae (una imagen recortada sin el módulo jdk.charsets),
+     * se usa Latin-1 para que el ticket se imprima de todos modos (solo los acentos saldrían mal).
+     */
+    private static final Charset CP850 = cargar();
+
+    private static Charset cargar() {
+        try {
+            return Charset.forName("IBM850");
+        } catch (Exception e) {
+            return java.nio.charset.StandardCharsets.ISO_8859_1;
+        }
+    }
 
     /** ESC t 2 : tabla de caracteres PC850. Va después de cada {@code ESC @}, que la reinicia. */
     public static final byte[] TABLA_PC850 = {0x1B, 0x74, 0x02};

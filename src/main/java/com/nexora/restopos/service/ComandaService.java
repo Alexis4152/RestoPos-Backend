@@ -139,6 +139,12 @@ public class ComandaService {
      */
     @Transactional
     public Map<String, String> tomar(Long id, User actor) {
+        return tomar(id, actor, 58);
+    }
+
+    /** Igual que {@link #tomar(Long, User)}, con la comanda armada para papel de {@code anchoMm} (58 u 80). */
+    @Transactional
+    public Map<String, String> tomar(Long id, User actor, int anchoMm) {
         Comanda c = buscar(id, actor);
         if (comandaRepository.tomar(id, LocalDateTime.now()) == 0) return null;
         Orden orden = ordenService.findById(c.getOrdenId(), actor);
@@ -146,7 +152,7 @@ public class ComandaService {
         Map<Long, OrdenDetalle> porId = ordenDetalleRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(OrdenDetalle::getId, Function.identity()));
         List<OrdenDetalle> lineas = ids.stream().map(porId::get).filter(Objects::nonNull).toList();
-        return Map.of("destino", c.getDestino(), "hex", comandaTicketService.build(c, orden, lineas));
+        return Map.of("destino", c.getDestino(), "hex", comandaTicketService.build(c, orden, lineas, anchoMm));
     }
 
     /** La impresión falló en la estación: se devuelve a la cola para reintentar (hasta {@value #MAX_INTENTOS}). */

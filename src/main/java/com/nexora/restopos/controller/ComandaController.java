@@ -62,8 +62,11 @@ public class ComandaController {
     /** Devuelve {@code {destino, hex}} para imprimir, o {@code null} si otra estación ya la tomó. */
     @PostMapping("/api/comandas/{id}/tomar")
     @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'TAKEAWAY', 'CASH_CUTS', 'KITCHEN')")
-    public ResponseEntity<ApiResponse<Map<String, String>>> tomar(@PathVariable Long id, @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(comandaService.tomar(id, actor)));
+    public ResponseEntity<ApiResponse<Map<String, String>>> tomar(@PathVariable Long id,
+                                                                   @RequestParam(defaultValue = "58") int ancho,
+                                                                   @AuthenticationPrincipal User actor) {
+        // ancho: papel de la impresora de la estación (58 u 80 mm).
+        return ResponseEntity.ok(ApiResponse.ok(comandaService.tomar(id, actor, ancho)));
     }
 
     @PostMapping("/api/comandas/{id}/liberar")

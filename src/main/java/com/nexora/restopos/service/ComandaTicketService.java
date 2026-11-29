@@ -17,15 +17,34 @@ import java.util.List;
  * Ticket de comanda (lo que se mandó de una orden) en ESC/POS, para la impresora de cocina o
  * la de tickets. Sin precios: solo qué preparar, para quién y con qué notas. Los platillos van
  * en letra grande (doble alto) para que se lean de lejos en la cocina; lo demás en tamaño normal.
- * Mismo ancho (32 columnas) que el ticket de cuenta.
+ * Papel de 58 mm (32 columnas) u 80 mm (48), según la impresora de la estación.
  */
 @Service
 public class ComandaTicketService {
 
-    private static final int WIDTH = 32;
+    /** Caracteres por renglón de la comanda que se está armando: 32 (58 mm) o 48 (80 mm). */
+    private static final ThreadLocal<Integer> COLUMNAS = ThreadLocal.withInitial(() -> 32);
+
+    private static int ancho() {
+        return COLUMNAS.get();
+    }
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("dd/MM HH:mm");
 
     public String build(Comanda comanda, Orden orden, List<OrdenDetalle> lineas) {
+        return build(comanda, orden, lineas, 58);
+    }
+
+    /** La comanda en papel de {@code anchoMm}: 80 mm = 48 caracteres por renglón, si no 58 mm (32). */
+    public String build(Comanda comanda, Orden orden, List<OrdenDetalle> lineas, int anchoMm) {
+        COLUMNAS.set(anchoMm >= 76 ? 48 : 32);
+        try {
+            return armar(comanda, orden, lineas);
+        } finally {
+            COLUMNAS.remove();
+        }
+    }
+
+    private String armar(Comanda comanda, Orden orden, List<OrdenDetalle> lineas) {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         ctl(buf, 0x1B, 0x40);                 // ESC @ : inicializa
         buf.writeBytes(com.nexora.restopos.util.EscPosTexto.TABLA_PC850); // acentos y eñes
@@ -46,7 +65,7 @@ public class ComandaTicketService {
         ctl(buf, 0x1B, 0x61, 0x00);           // izquierda
         String hora = comanda.getCreatedAt() != null ? HORA.format(comanda.getCreatedAt()) : "";
         text(buf, padBetween(wrap(comanda.getEnviadaPor() != null ? comanda.getEnviadaPor() : ""), hora) + "\n");
-        text(buf, "-".repeat(WIDTH) + "\n");
+        text(buf, "-".repeat(ancho()) + "\n");
 
         for (OrdenDetalle d : lineas) {
             // Cantidad y platillo en letra grande (doble alto, mismo ancho: caben las 32 columnas) y negritas.
@@ -77,7 +96,7 @@ public class ComandaTicketService {
         // "Fin de ticket" centrado: con impresoras sin cuchilla marca dónde arrancar el papel para
         // que no se junte con la comanda siguiente. El avance deja la marca a la altura de la barra
         // dentada; si la impresora sí corta, el corte cae justo debajo.
-        text(buf, "-".repeat(WIDTH) + "\n");
+        text(buf, "-".repeat(ancho()) + "\n");
         ctl(buf, 0x1B, 0x61, 0x01);           // centro
         ctl(buf, 0x1B, 0x45, 0x01);
         text(buf, "*** FIN DE TICKET ***\n");
@@ -117,11 +136,11 @@ public class ComandaTicketService {
     /** Parte un texto largo en renglones del ancho del ticket (sin cortar el contenido). */
     private static List<String> partir(String s) {
         String t = s == null ? "" : s;
-        if (t.length() <= WIDTH) return List.of(t);
+        if (t.length() <= ancho()) return List.of(t);
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
-        while (t.length() > WIDTH) {
-            int corte = t.lastIndexOf(' ', WIDTH);
-            if (corte <= 4) corte = WIDTH;
+        while (t.length() > ancho()) {
+            int corte = t.lastIndexOf(' ', ancho());
+            if (corte <= 4) corte = ancho();
             out.add(t.substring(0, corte));
             t = "    " + t.substring(corte).trim();
         }
@@ -130,11 +149,11 @@ public class ComandaTicketService {
     }
 
     private static String wrap(String s) {
-        return s.length() > WIDTH ? s.substring(0, WIDTH) : s;
+        return s.length() > ancho() ? s.substring(0, ancho()) : s;
     }
 
     private static String padBetween(String left, String right) {
-        int spaces = WIDTH - left.length() - right.length();
+        int spaces = ancho() - left.length() - right.length();
         return spaces < 1 ? left + " " + right : left + " ".repeat(spaces) + right;
     }
 
