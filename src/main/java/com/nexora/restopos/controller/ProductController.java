@@ -124,7 +124,7 @@ public class ProductController {
      * el catálogo; mayor a $0 (lo valida el servicio).
      */
     @PatchMapping("/{id}/precio")
-    @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'TAKEAWAY')")
+    @PreAuthorize("@sectionAccess.checkAction('ORDERS', 'PRECIO')")
     public ResponseEntity<ApiResponse<Product>> cambiarPrecioVenta(@PathVariable Long id,
                                                                    @RequestBody java.util.Map<String, java.math.BigDecimal> body,
                                                                    @AuthenticationPrincipal User actor) {
@@ -258,7 +258,7 @@ public class ProductController {
      * @param actor usuario autenticado que realiza la creación
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
+    @PreAuthorize("@sectionAccess.checkAnyAction('MENU:CREAR', 'INVENTORY:CREAR')")
     public ResponseEntity<ApiResponse<Product>> create(@Valid @RequestBody ProductRequest req,
                                                         @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(productService.create(req, actor), "Producto creado"));
@@ -273,7 +273,7 @@ public class ProductController {
      * @param actor usuario autenticado que realiza la actualización
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
+    @PreAuthorize("@sectionAccess.checkAnyAction('MENU:EDITAR', 'INVENTORY:EDITAR')")
     public ResponseEntity<ApiResponse<Product>> update(@PathVariable Long id,
                                                         @Valid @RequestBody ProductRequest req,
                                                         @AuthenticationPrincipal User actor) {
@@ -320,7 +320,7 @@ public class ProductController {
      * @param actor usuario autenticado que realiza el ajuste
      */
     @PostMapping("/{id}/adjust-stock")
-    @PreAuthorize("@sectionAccess.checkAny('MENU', 'INVENTORY')")
+    @PreAuthorize("@sectionAccess.checkAnyAction('INVENTORY:AJUSTAR', 'MENU:EDITAR')")
     public ResponseEntity<ApiResponse<Product>> adjustStock(@PathVariable Long id,
                                                              @Valid @RequestBody InventoryAdjustRequest req,
                                                              @AuthenticationPrincipal User actor) {
@@ -335,7 +335,7 @@ public class ProductController {
      * @param actor usuario autenticado que realiza la carga
      */
     @PostMapping(value = "/{id}/image", consumes = "multipart/form-data")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@sectionAccess.checkAnyAction('MENU:EDITAR', 'INVENTORY:EDITAR')")
     public ResponseEntity<ApiResponse<Product>> uploadImage(@PathVariable Long id,
                                                              @RequestParam("file") MultipartFile file,
                                                              @AuthenticationPrincipal User actor) {
@@ -349,7 +349,7 @@ public class ProductController {
      * @param actor usuario autenticado que realiza la eliminación
      */
     @DeleteMapping("/{id}/image")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@sectionAccess.checkAnyAction('MENU:EDITAR', 'INVENTORY:EDITAR')")
     public ResponseEntity<ApiResponse<Product>> removeImage(@PathVariable Long id, @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(productImageService.remove(id, actor), "Imagen eliminada"));
     }
@@ -362,7 +362,7 @@ public class ProductController {
      * @param actor usuario autenticado que realiza la baja
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
+    @PreAuthorize("@sectionAccess.checkAnyAction('MENU:ELIMINAR', 'INVENTORY:ELIMINAR')")
     public ResponseEntity<ApiResponse<Void>> deactivate(@PathVariable Long id, @AuthenticationPrincipal User actor) {
         productService.deactivate(id, actor);
         return ResponseEntity.ok(ApiResponse.ok(null, "Producto desactivado"));

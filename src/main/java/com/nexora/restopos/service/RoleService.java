@@ -45,12 +45,16 @@ public class RoleService {
         List<Role> roles = scope == null
                 ? new java.util.ArrayList<>(roleRepository.findAllByIsActiveTrueOrderByNameAsc())
                 : new java.util.ArrayList<>(roleRepository.findAllByTiendaIdAndIsActiveTrueOrderByNameAsc(scope));
-        // SUPER_ADMIN siempre puede registrar un SUPERVISOR, aunque esté actuando dentro de
-        // una tienda (el rol de plataforma no tiene tienda, así que el filtro lo dejaría fuera).
+        // Cada quien se ve a sí mismo y a los de abajo: el super admin ve su rol y el de
+        // supervisor (puede registrar supervisores); el supervisor ve el suyo. Nadie más los ve.
+        java.util.function.Consumer<String> agregar = (nombre) -> roleRepository.findFirstByNameAndTiendaIsNullOrderById(nombre)
+                .filter(p -> roles.stream().noneMatch(r -> r.getId().equals(p.getId())))
+                .ifPresent(roles::add);
         if (tenantScope.isSuperAdmin(actor)) {
-            roleRepository.findFirstByNameAndTiendaIsNullOrderById("SUPERVISOR")
-                    .filter(supervisor -> roles.stream().noneMatch(r -> r.getId().equals(supervisor.getId())))
-                    .ifPresent(roles::add);
+            agregar.accept("SUPER_ADMIN");
+            agregar.accept("SUPERVISOR");
+        } else if (tenantScope.isSupervisor(actor)) {
+            agregar.accept("SUPERVISOR");
         }
         return roles;
     }
@@ -133,6 +137,16 @@ public class RoleService {
      */
     public Role update(Long id, RoleRequest req, User actor) {
         Role r = findById(id, actor);
+        // Super admin y supervisor: acceso total fijo, no se editan.
+        if (r.getTienda() == null || ACCESO_TOTAL.contains(r.getName())) {
+            throw new IllegalArgumentException("Este rol tiene acceso total: no se edita");
+        }
+        boolean esAdmin = "ADMIN".equals(r.getName());
+        boolean actorPlataforma = tenantScope.isPlatformActor(actor);
+        // Los permisos del admin los pone el supervisor (o el super admin); el admin no se edita a sí mismo.
+        if (esAdmin && !actorPlataforma) {
+            throw new org.springframework.security.access.AccessDeniedException("Los permisos del admin solo los cambia el supervisor");
+        }
         Long tiendaId = r.getTienda() != null ? r.getTienda().getId() : null;
         if (Boolean.TRUE.equals(r.getIsSystem())) {
             if (req.getName() != null && !req.getName().equals(r.getName())) {
@@ -146,9 +160,65 @@ public class RoleService {
             r.setName(req.getName());
         }
         r.setDescription(req.getDescription());
-        r.setSections(sanitizeSections(req.getSections(), Boolean.TRUE.equals(r.getIsSystem())));
+        Set<AppSection> secciones = sanitizeSections(req.getSections(), esAdmin);
+        Set<String> acciones = sanitizeAcciones(req.getActionGrants(), secciones);
+        // El admin solo da lo que él tiene.
+        if (!actorPlataforma) {
+            Role mio = actor.getRole();
+            for (AppSection s : secciones) {
+                if (!mio.getSections().contains(s)) throw new IllegalArgumentException("No puedes dar el módulo " + s + ": tú no lo tienes");
+            }
+            for (String a : acciones) {
+                if (!mio.getActionGrants().contains(a)) throw new IllegalArgumentException("No puedes dar la acción " + a + ": tú no la tienes");
+            }
+        }
+        r.setSections(secciones);
+        r.setActionGrants(acciones);
+        r.setAccionesConfiguradas(true);
         r.setUpdatedBy(actor);
-        return roleRepository.save(r);
+        Role saved = roleRepository.save(r);
+        // Cascada: lo que el admin ya no tiene, se les quita a los roles de su tienda.
+        if (esAdmin && tiendaId != null) {
+            for (Role otro : roleRepository.findAllByTiendaIdAndIsActiveTrueOrderByNameAsc(tiendaId)) {
+                if (otro.getId().equals(saved.getId())) continue;
+                boolean cambio = otro.getSections().retainAll(secciones);
+                cambio |= otro.getActionGrants().removeIf(a -> !acciones.contains(a)
+                        || !otro.getSections().contains(AppSection.valueOf(a.substring(0, a.indexOf(':')))));
+                if (cambio) {
+                    otro.setUpdatedBy(actor);
+                    roleRepository.save(otro);
+                }
+            }
+        }
+        return saved;
+    }
+
+    /** Roles con acceso total fijo (de plataforma). */
+    private static final Set<String> ACCESO_TOTAL = Set.of("SUPER_ADMIN", "SUPERVISOR");
+
+    /** Solo acciones del catálogo y de los módulos que el rol tiene. */
+    private static Set<String> sanitizeAcciones(Set<String> requested, Set<AppSection> secciones) {
+        Set<String> out = new HashSet<>();
+        if (requested == null) return out;
+        for (String a : requested) {
+            if (!com.nexora.restopos.model.Acciones.valida(a)) continue;
+            if (secciones.contains(AppSection.valueOf(a.substring(0, a.indexOf(':'))))) out.add(a);
+        }
+        return out;
+    }
+
+    /**
+     * Roles que existían antes de las acciones (o recién sembrados por código sin ellas): les
+     * pone las de su puesto una sola vez (ver Acciones#porDefecto). Idempotente.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public void configurarAccionesIniciales() {
+        for (Role r : roleRepository.findAll()) {
+            if (Boolean.TRUE.equals(r.getAccionesConfiguradas())) continue;
+            r.setActionGrants(new HashSet<>(com.nexora.restopos.model.Acciones.porDefecto(r.getName(), r.getSections())));
+            r.setAccionesConfiguradas(true);
+            roleRepository.save(r);
+        }
     }
 
     // antes borraba la fila; ahora es borrado suave (igual que products/users/tiendas/categories)
@@ -199,6 +269,8 @@ public class RoleService {
         r.setIsSystem(isSystem);
         r.setTienda(tienda);
         r.setSections(new HashSet<>(sections));
+        r.setActionGrants(new HashSet<>(com.nexora.restopos.model.Acciones.porDefecto(name, sections)));
+        r.setAccionesConfiguradas(true);
         return roleRepository.save(r);
     }
 
@@ -256,11 +328,14 @@ public class RoleService {
      * @param isSystem si el rol es de sistema
      * @return conjunto de secciones saneado
      */
-    private Set<AppSection> sanitizeSections(Set<AppSection> requested, boolean isSystem) {
+    private Set<AppSection> sanitizeSections(Set<AppSection> requested, boolean esAdmin) {
         Set<AppSection> sections = requested == null ? new HashSet<>() : new HashSet<>(requested);
-        if (isSystem) {
-            // evita que el admin se bloquee a sí mismo la pantalla de roles
-            sections.add(AppSection.ROLES);
+        if (esAdmin) {
+            // el admin siempre conserva Usuarios y Roles: la tienda nunca se queda sin quien la administre
+            sections.addAll(com.nexora.restopos.model.Acciones.GESTION);
+        } else {
+            // los roles de la tienda nunca administran usuarios ni permisos
+            sections.removeAll(com.nexora.restopos.model.Acciones.GESTION);
         }
         return sections;
     }

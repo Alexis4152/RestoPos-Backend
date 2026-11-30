@@ -24,6 +24,8 @@ public class LoginResponse {
     private String role;
     // Nombres de las AppSection a las que el usuario tiene acceso, resueltas a partir de su Role.
     private List<String> sections;
+    // Acciones del rol ("MODULO:ACCION"); super admin y supervisor pueden todo.
+    private List<String> actionGrants;
     private Tienda tienda; // null si es SUPER_ADMIN — el frontend usa tienda.primaryColor para el tema
     // true si un admin dio de alta a este usuario (o le reseteó la contraseña) con una
     // temporal generada por el sistema — el frontend debe forzar la pantalla de "cambia tu

@@ -55,18 +55,6 @@ public class RoleController {
     }
 
     /**
-     * Crea un nuevo rol, incluyendo las secciones de la aplicación que tendrá
-     * habilitadas.
-     *
-     * @param req   datos del rol a crear (nombre, secciones habilitadas, etc.)
-     * @param actor usuario autenticado que realiza la creación
-     */
-    @PostMapping
-    public ResponseEntity<ApiResponse<Role>> create(@Valid @RequestBody RoleRequest req, @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(roleService.create(req, actor), "Rol creado"));
-    }
-
-    /**
      * Actualiza un rol existente, incluidas las secciones de la aplicación
      * habilitadas para él.
      *

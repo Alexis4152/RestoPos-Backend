@@ -32,4 +32,7 @@ public class RoleRequest {
     // conjunto vacío/null es un error de captura, no un valor válido.
     @NotEmpty(message = "Selecciona al menos una sección")
     private Set<AppSection> sections;
+
+    // Acciones "MODULO:ACCION" (ver Acciones). null = sin acciones.
+    private Set<String> actionGrants;
 }

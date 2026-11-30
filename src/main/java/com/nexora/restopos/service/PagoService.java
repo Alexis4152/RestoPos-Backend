@@ -1,6 +1,5 @@
 package com.nexora.restopos.service;
 
-import com.nexora.restopos.dto.PagoCorreccionRequest;
 import com.nexora.restopos.dto.PagoDevolucionRequest;
 import com.nexora.restopos.dto.PagoRequest;
 import com.nexora.restopos.dto.TransferenciaPorVerificar;
@@ -18,12 +17,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Registra y cancela {@link Pago}s sobre una {@link Cuenta}. Un pago mixto se arma con varias
- * llamadas a {@link #registrar} sobre la misma cuenta, una por método de pago. Cada pago exige
- * que quien cobra tenga su propio {@link CashCut} abierto (igual que el punto de venta clásico),
- * para poder consolidarse en su corte. Después de cobrar: {@link #cancelar} si el dinero nunca
- * se quedó, {@link #corregirMetodo} si se capturó mal el método y {@link #devolver} si hay que
- * regresar dinero de una venta ya cerrada.
+ * Registra y cancela {@link Pago}s sobre una {@link Cuenta}. Un pago mixto (dos métodos que
+ * cubren toda la cuenta) se registra junto con {@link #registrarMixto}. Cada pago exige que quien
+ * cobra tenga su propio {@link CashCut} abierto, para poder consolidarse en su corte. Después de
+ * cobrar: {@link #cancelar} si el dinero nunca se quedó (o se capturó mal el método: se cancela
+ * y se cobra bien) y {@link #devolver} si hay que regresar dinero de una venta ya cerrada.
  */
 @Service
 @RequiredArgsConstructor
@@ -58,10 +56,8 @@ public class PagoService {
         if (cuenta.getOrden().getEstado() == OrdenEstado.CANCELADA) {
             throw new IllegalStateException("Esta orden fue cancelada");
         }
+        // Referencia de la transferencia: opcional en el punto de venta (queda por verificar igual).
         String referencia = req.getReferencia() != null && !req.getReferencia().isBlank() ? req.getReferencia().trim() : null;
-        if (req.getMetodo() == PaymentMethod.TRANSFER && referencia == null) {
-            throw new IllegalArgumentException("Captura la referencia o folio de la transferencia");
-        }
         if (req.getMetodo() == PaymentMethod.CASH && req.getRecibido() != null && req.getRecibido().compareTo(req.getMonto()) < 0) {
             throw new IllegalArgumentException("El efectivo recibido no cubre el monto del pago");
         }
@@ -195,38 +191,6 @@ public class PagoService {
         cuentaService.save(cuenta);
         ordenService.reabrirCobro(cuenta.getOrden());
         auditoriaService.log(actor, "CANCELAR_PAGO", "Pago", pago.getId(), false, true, m);
-    }
-
-    /**
-     * Corrige el método de un pago mal capturado (efectivo ↔ tarjeta ↔ transferencia) mientras
-     * su corte siga abierto: el corte se calcula de los pagos, así que queda cuadrado solo.
-     */
-    @Transactional
-    public Pago corregirMetodo(Long pagoId, PagoCorreccionRequest req, User actor) {
-        Pago pago = pagoBloqueado(pagoId, actor);
-        String m = motivoObligatorio(req.getMotivo());
-        exigirPagoVigente(pago);
-        if (pago.getMetodo() == req.getMetodo()) throw new IllegalArgumentException("El pago ya está registrado con ese método");
-        if (pago.getCashCut().getStatus() != CashCutStatus.OPEN) {
-            throw new IllegalStateException("No se puede corregir: ese pago es de un corte ya cerrado");
-        }
-        if (pagoRepository.devueltoDe(pagoId).signum() > 0) {
-            throw new IllegalStateException("No se puede corregir: ese pago ya tiene una devolución");
-        }
-        String referencia = req.getReferencia() != null && !req.getReferencia().isBlank() ? req.getReferencia().trim() : null;
-        if (req.getMetodo() == PaymentMethod.TRANSFER && referencia == null) {
-            throw new IllegalArgumentException("Captura la referencia o folio de la transferencia");
-        }
-        PaymentMethod anterior = pago.getMetodo();
-        pago.setMetodo(req.getMetodo());
-        pago.setReferencia(referencia);
-        pago.setRecibido(req.getMetodo() == PaymentMethod.CASH ? pago.getMonto() : null);
-        pago.setVerificacion(req.getMetodo() == PaymentMethod.TRANSFER ? POR_VERIFICAR : null);
-        pago.setVerificadaPor(null);
-        pago.setVerificadaAt(null);
-        Pago saved = pagoRepository.save(pago);
-        auditoriaService.log(actor, "CORREGIR_METODO_PAGO", "Pago", pago.getId(), anterior, req.getMetodo(), m);
-        return saved;
     }
 
     /**

@@ -46,6 +46,37 @@ public class SectionAccessService {
         return false;
     }
 
+    /** Super admin y supervisor siempre pueden todo; los demás roles, solo sus acciones. */
+    private static final java.util.Set<String> ACCESO_TOTAL = java.util.Set.of("SUPER_ADMIN", "SUPERVISOR");
+
+    /**
+     * ¿El usuario puede hacer esta acción? Necesita el módulo y la acción otorgada en su rol
+     * ({@code "MODULO:ACCION"}, ver {@link com.nexora.restopos.model.Acciones}); super admin y
+     * supervisor siempre pueden. Para usarse también desde los servicios.
+     */
+    public static boolean puede(User user, String section, String action) {
+        if (user == null || user.getRole() == null) return false;
+        com.nexora.restopos.model.Role role = user.getRole();
+        if (ACCESO_TOTAL.contains(role.getName())) return true;
+        if (!role.getSections().contains(AppSection.valueOf(section))) return false;
+        return role.getActionGrants().contains(section + ":" + action);
+    }
+
+    /** {@code @PreAuthorize("@sectionAccess.checkAction('CASH_CUTS', 'COBRAR')")}. */
+    public boolean checkAction(String section, String action) {
+        return puede(currentUser(), section, action);
+    }
+
+    /** Basta con una: {@code @PreAuthorize("@sectionAccess.checkAnyAction('ORDERS:TOMAR', 'TAKEAWAY:TOMAR')")}. */
+    public boolean checkAnyAction(String... grants) {
+        User user = currentUser();
+        for (String g : grants) {
+            int i = g.indexOf(':');
+            if (puede(user, g.substring(0, i), g.substring(i + 1))) return true;
+        }
+        return false;
+    }
+
     /**
      * Obtiene al usuario autenticado en el contexto de seguridad actual.
      *

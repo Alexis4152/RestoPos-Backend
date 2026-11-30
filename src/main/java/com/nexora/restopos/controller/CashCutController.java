@@ -194,7 +194,7 @@ public class CashCutController {
      * que está de acuerdo (ver {@link CashCutService#open}). Requiere {@code CASH_CUTS}.
      */
     @PostMapping("/open")
-    @PreAuthorize("@sectionAccess.check('CASH_CUTS')")
+    @PreAuthorize("@sectionAccess.checkAction('CASH_CUTS', 'MI_CORTE')")
     public ResponseEntity<ApiResponse<CashCut>> open(@Valid @RequestBody CashCutOpenRequest req,
                                                       @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(cashCutService.open(req, actor), "Corte abierto"));
@@ -205,7 +205,7 @@ public class CashCutController {
      * turno (ver {@link CashCutService#close}).
      */
     @PostMapping("/{id}/close")
-    @PreAuthorize("@sectionAccess.check('CASH_CUTS')")
+    @PreAuthorize("@sectionAccess.checkAction('CASH_CUTS', 'MI_CORTE')")
     public ResponseEntity<ApiResponse<CashCut>> close(@PathVariable Long id,
                                                        @Valid @RequestBody CashCutCloseRequest req,
                                                        @AuthenticationPrincipal User actor) {
@@ -233,7 +233,7 @@ public class CashCutController {
      * destinatarios de la tienda + la caja queda bloqueada hasta el job o el día siguiente.
      */
     @PostMapping("/{id}/end-of-day")
-    @PreAuthorize("@sectionAccess.check('CASH_CUTS')")
+    @PreAuthorize("@sectionAccess.checkAction('CASH_CUTS', 'MI_CORTE')")
     public ResponseEntity<ApiResponse<CashCut>> endOfDay(@PathVariable Long id,
                                                           @Valid @RequestBody CashCutCloseRequest req,
                                                           @AuthenticationPrincipal User actor) {
@@ -268,7 +268,7 @@ public class CashCutController {
      * un administrador; los retiros, solo administradores (ver {@link CashMovementService#registerOnCut}).
      */
     @PostMapping("/{id}/movements")
-    @PreAuthorize("@sectionAccess.check('CASH_CUTS')")
+    @PreAuthorize("@sectionAccess.checkAction('CASH_CUTS', 'MOVIMIENTOS')")
     public ResponseEntity<ApiResponse<CashMovement>> addMovement(@PathVariable Long id,
                                                                   @Valid @RequestBody CashMovementRequest req,
                                                                   @AuthenticationPrincipal User actor) {
@@ -277,7 +277,7 @@ public class CashCutController {
 
     /** Sube la foto de un comprobante; devuelve su ruta para mandarla en el movimiento/pago. */
     @PostMapping(value = "/receipts", consumes = "multipart/form-data")
-    @PreAuthorize("@sectionAccess.check('CASH_CUTS')")
+    @PreAuthorize("@sectionAccess.checkAction('CASH_CUTS', 'MOVIMIENTOS')")
     public ResponseEntity<ApiResponse<String>> uploadReceipt(@RequestParam("file") MultipartFile file,
                                                               @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(cashMovementService.uploadReceipt(file, actor), "Comprobante cargado"));

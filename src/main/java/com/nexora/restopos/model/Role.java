@@ -58,6 +58,23 @@ public class Role {
     @Builder.Default
     private Set<AppSection> sections = new HashSet<>();
 
+    /**
+     * Acciones que el rol puede hacer dentro de sus módulos, como {@code "MODULO:ACCION"} (ver
+     * {@link Acciones}). Super admin y supervisor no las usan: siempre pueden todo.
+     */
+    @org.hibernate.annotations.Fetch(org.hibernate.annotations.FetchMode.SELECT)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "role_action_grants", joinColumns = @JoinColumn(name = "role_id"))
+    @Column(name = "accion", nullable = false, length = 60)
+    @Builder.Default
+    private Set<String> actionGrants = new HashSet<>();
+
+    /** Ya se le pusieron sus acciones iniciales (ver RoleService#configurarAccionesIniciales). */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "acciones_configuradas", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private Boolean accionesConfiguradas = false;
+
     // antes se borraba la fila físicamente; ahora es borrado suave, igual que
     // products/users/tiendas/categories, para poder conservar quién y cuándo lo eliminó.
     @Column(nullable = false, columnDefinition = "boolean default true")

@@ -29,7 +29,7 @@ import java.time.LocalDateTime;
 @RestController
 @RequestMapping("/api/sales")
 @RequiredArgsConstructor
-@PreAuthorize("@sectionAccess.check('SALES')")
+@PreAuthorize("@sectionAccess.checkAction('SALES', 'VER')")
 public class SalesController {
 
     private final CuentaService cuentaService;

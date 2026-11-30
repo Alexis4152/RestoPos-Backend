@@ -95,9 +95,9 @@ public class ProductService {
 
     /** Solo un supervisor (o el super admin) cambia el precio de un platillo al tomar la orden. */
     public void exigirSupervisor(User actor) {
-        // Admin, supervisor y super admin (isAdminLevel); cajero y mesero no.
-        if (!tenantScope.isAdminLevel(actor)) {
-            throw new org.springframework.security.access.AccessDeniedException("Solo un admin o supervisor puede cambiar el precio del platillo");
+        // Acción "Cambiar precio del platillo" (Roles y permisos).
+        if (!com.nexora.restopos.security.SectionAccessService.puede(actor, "ORDERS", "PRECIO")) {
+            throw new org.springframework.security.access.AccessDeniedException("No tienes permiso para cambiar el precio del platillo");
         }
     }
 

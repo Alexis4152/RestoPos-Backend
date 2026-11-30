@@ -70,7 +70,7 @@ public class ReportController {
 
     /** Exporta uno de los reportes del catálogo a CSV, Excel (xlsx) o PDF: lo mismo que se ve en pantalla. */
     @GetMapping("/{type}/export")
-    @PreAuthorize("@sectionAccess.check('REPORTS')")
+    @PreAuthorize("@sectionAccess.checkAction('REPORTS', 'EXPORTAR')")
     public ResponseEntity<byte[]> exportCatalogReport(
             @PathVariable String type,
             @RequestParam String format,

@@ -119,12 +119,14 @@ public class OrdenController {
 
     /** Todas las mesas están ocupadas: abre una mesa temporal ("Temporal N") con su orden. */
     @PostMapping("/mesa-temporal")
+    @PreAuthorize("@sectionAccess.checkAction('ORDERS', 'TOMAR')")
     public ResponseEntity<ApiResponse<Orden>> abrirMesaTemporal(@Valid @RequestBody OrdenCreateRequest req,
                                                                  @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(ordenService.abrirMesaTemporal(req, actor), "Mesa temporal abierta"));
     }
 
     @PostMapping
+    @PreAuthorize("@sectionAccess.checkAnyAction('ORDERS:TOMAR', 'TAKEAWAY:TOMAR')")
     public ResponseEntity<ApiResponse<Orden>> abrir(@Valid @RequestBody OrdenCreateRequest req,
                                                      @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(ordenService.abrir(req, actor), "Orden abierta"));
@@ -144,6 +146,7 @@ public class OrdenController {
     }
 
     @PostMapping("/{id}/items")
+    @PreAuthorize("@sectionAccess.checkAnyAction('ORDERS:TOMAR', 'TAKEAWAY:TOMAR')")
     public ResponseEntity<ApiResponse<OrdenDetalle>> agregarItem(@PathVariable Long id, @Valid @RequestBody OrdenItemRequest req,
                                                                   @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(ordenService.agregarItem(id, req, actor), "Producto agregado"));
@@ -151,6 +154,7 @@ public class OrdenController {
 
     /** Edita una línea ya agregada (comensal, cantidad, notas, modificadores) — ver OrdenService#editarItem. */
     @PutMapping("/{id}/items/{itemId}")
+    @PreAuthorize("@sectionAccess.checkAction('ORDERS', 'EDITAR_LINEA')")
     public ResponseEntity<ApiResponse<OrdenDetalle>> editarItem(@PathVariable Long id, @PathVariable Long itemId,
                                                                  @Valid @RequestBody OrdenItemUpdateRequest req,
                                                                  @AuthenticationPrincipal User actor) {
@@ -175,6 +179,7 @@ public class OrdenController {
     }
 
     @DeleteMapping("/{id}/items/{itemId}")
+    @PreAuthorize("@sectionAccess.checkAction('ORDERS', 'CANCELAR_PLATILLO')")
     public ResponseEntity<ApiResponse<Void>> cancelarItem(@PathVariable Long id, @PathVariable Long itemId,
                                                            @RequestBody(required = false) CancelRequest req,
                                                            @AuthenticationPrincipal User actor) {
@@ -190,6 +195,7 @@ public class OrdenController {
 
     /** Une otra mesa a esta orden (libre, o con su propia orden que se fusiona). Body: {"mesaId": 12}. */
     @PostMapping("/{id}/unir-mesa")
+    @PreAuthorize("@sectionAccess.checkAction('TABLES', 'MOVER')")
     public ResponseEntity<ApiResponse<Orden>> unirMesa(@PathVariable Long id, @RequestBody java.util.Map<String, Long> body,
                                                        @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(ordenService.unirMesa(id, body == null ? null : body.get("mesaId"), actor), "Mesas unidas"));
@@ -197,6 +203,7 @@ public class OrdenController {
 
     /** Separa (libera) una mesa que se había unido a esta orden. Body: {"mesaId": 12}. */
     @PostMapping("/{id}/separar-mesa")
+    @PreAuthorize("@sectionAccess.checkAction('TABLES', 'MOVER')")
     public ResponseEntity<ApiResponse<Orden>> separarMesa(@PathVariable Long id, @RequestBody java.util.Map<String, Long> body,
                                                           @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(ordenService.separarMesa(id, body == null ? null : body.get("mesaId"), actor), "Mesa separada"));
@@ -204,6 +211,7 @@ public class OrdenController {
 
     /** Mueve la orden a otra mesa libre (el cliente se cambió de lugar). Body: {"mesaId": 12}. */
     @PostMapping("/{id}/mover-mesa")
+    @PreAuthorize("@sectionAccess.checkAction('TABLES', 'MOVER')")
     public ResponseEntity<ApiResponse<Orden>> moverMesa(@PathVariable Long id, @RequestBody java.util.Map<String, Long> body,
                                                         @AuthenticationPrincipal User actor) {
         Orden o = ordenService.moverMesa(id, body == null ? null : body.get("mesaId"), actor);
@@ -245,6 +253,7 @@ public class OrdenController {
     }
 
     @PostMapping("/{id}/cancel")
+    @PreAuthorize("@sectionAccess.checkAnyAction('ORDERS:CANCELAR_ORDEN', 'TAKEAWAY:CANCELAR')")
     public ResponseEntity<ApiResponse<Void>> cancelar(@PathVariable Long id, @RequestBody(required = false) CancelRequest req,
                                                        @AuthenticationPrincipal User actor) {
         ordenService.cancelar(id, req != null ? req.getMotivo() : null, actor);

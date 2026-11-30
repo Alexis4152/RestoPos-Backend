@@ -37,7 +37,7 @@ public class CuentaController {
     private final com.nexora.restopos.service.ImpresionCuentaPolicy impresionCuentaPolicy;
 
     @PostMapping("/api/orders/{ordenId}/accounts")
-    @PreAuthorize("@sectionAccess.check('ORDERS')")
+    @PreAuthorize("@sectionAccess.checkAction('ORDERS', 'GENERAR_CUENTA')")
     public ResponseEntity<ApiResponse<Cuenta>> crear(@PathVariable Long ordenId, @Valid @RequestBody CuentaCreateRequest req,
                                                       @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(cuentaService.crearEnCaja(ordenId, req, actor), "Cuenta generada"));
@@ -63,7 +63,7 @@ public class CuentaController {
     }
 
     @PostMapping("/api/accounts/{id}/cancel")
-    @PreAuthorize("hasAnyRole('CAJERO', 'ADMIN', 'SUPERVISOR', 'SUPER_ADMIN')") // cajero para arriba; el mesero no
+    @PreAuthorize("@sectionAccess.checkAction('ORDERS', 'CANCELAR_CUENTA')")
     public ResponseEntity<ApiResponse<Void>> cancelar(@PathVariable Long id, @RequestBody(required = false) CancelRequest req,
                                                        @AuthenticationPrincipal User actor) {
         cuentaService.cancelar(id, req != null ? req.getMotivo() : null, actor);
@@ -110,7 +110,7 @@ public class CuentaController {
      * como un trabajo de impresión distinto para que la impresora corte entre copias.
      */
     @GetMapping("/api/accounts/{id}/ticket-escpos-copias")
-    @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'SALES')")
+    @PreAuthorize("@sectionAccess.checkAnyAction('ORDERS:IMPRIMIR_CUENTA', 'SALES:REIMPRIMIR')")
     public ResponseEntity<ApiResponse<java.util.List<String>>> ticketEscPosCopias(@PathVariable Long id,
                                                                                   @RequestParam(defaultValue = "1") int copias,
                                                                                   @RequestParam(defaultValue = "true") boolean abrirCajon,
@@ -123,7 +123,7 @@ public class CuentaController {
 
     /** Una sola copia de la cuenta (ESC/POS hex): {@code copia} = CLIENTE o COMERCIO. */
     @GetMapping("/api/accounts/{id}/ticket-escpos-recibo")
-    @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'SALES')")
+    @PreAuthorize("@sectionAccess.checkAnyAction('ORDERS:IMPRIMIR_CUENTA', 'SALES:REIMPRIMIR')")
     public ResponseEntity<ApiResponse<String>> ticketEscPosRecibo(@PathVariable Long id,
                                                                   @RequestParam(defaultValue = "CLIENTE") String copia,
                                                                   @RequestParam(defaultValue = "58") int ancho,

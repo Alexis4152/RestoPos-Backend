@@ -289,8 +289,9 @@ public class ModificadorGrupoService {
 
     /** Cambiar o quitar opciones del platillo al tomar la orden: admin, supervisor y super admin. */
     private void exigirSupervisor(User actor) {
-        if (!tenantScope.isAdminLevel(actor)) {
-            throw new org.springframework.security.access.AccessDeniedException("Solo un admin o supervisor puede cambiar las opciones del platillo");
+        // Acción "Editar o quitar opciones de modificadores" (Roles y permisos).
+        if (!com.nexora.restopos.security.SectionAccessService.puede(actor, "ORDERS", "OPCIONES")) {
+            throw new org.springframework.security.access.AccessDeniedException("No tienes permiso para cambiar las opciones del platillo");
         }
     }
 

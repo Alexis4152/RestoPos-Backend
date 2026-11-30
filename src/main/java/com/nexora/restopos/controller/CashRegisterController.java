@@ -75,7 +75,7 @@ public class CashRegisterController {
 
     /** Movimiento de efectivo con la caja cerrada: un cajero, solo gastos o retiros al recibirla. */
     @PostMapping("/{id}/movements")
-    @PreAuthorize("@sectionAccess.check('CASH_CUTS')")
+    @PreAuthorize("@sectionAccess.checkAction('CASH_CUTS', 'MOVIMIENTOS')")
     public ResponseEntity<ApiResponse<CashMovement>> closedMovement(@PathVariable Long id,
                                                                      @Valid @RequestBody CashMovementRequest req,
                                                                      @AuthenticationPrincipal User actor) {

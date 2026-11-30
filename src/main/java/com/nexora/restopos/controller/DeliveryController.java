@@ -36,17 +36,20 @@ public class DeliveryController {
     }
 
     @PostMapping("/{id}/tomar")
+    @PreAuthorize("@sectionAccess.checkAction('DELIVERY', 'TOMAR')")
     public ResponseEntity<ApiResponse<Orden>> tomar(@PathVariable Long id, @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(deliveryService.tomar(id, actor), "Pedido tomado"));
     }
 
     /** "Voy en camino": habilitado cuando el restaurante ya le entregó el pedido. */
     @PostMapping("/{id}/en-camino")
+    @PreAuthorize("@sectionAccess.checkAction('DELIVERY', 'TOMAR')")
     public ResponseEntity<ApiResponse<Orden>> enCamino(@PathVariable Long id, @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(deliveryService.enCamino(id, actor), "Vas en camino"));
     }
 
     @PostMapping("/{id}/soltar")
+    @PreAuthorize("@sectionAccess.checkAction('DELIVERY', 'TOMAR')")
     public ResponseEntity<ApiResponse<Orden>> soltar(@PathVariable Long id,
                                                      @RequestBody(required = false) com.nexora.restopos.dto.CancelRequest req,
                                                      @AuthenticationPrincipal User actor) {
@@ -71,12 +74,13 @@ public class DeliveryController {
 
     /** Caja: recibe del repartidor el dinero de un envío (se cobra en el corte de quien recibe). */
     @PostMapping("/{id}/recibir")
-    @PreAuthorize("@sectionAccess.check('CASH_CUTS')") // solo quien cobra (cajero/admin)
+    @PreAuthorize("@sectionAccess.checkAction('CASH_CUTS', 'COBRAR')")
     public ResponseEntity<ApiResponse<Orden>> recibir(@PathVariable Long id, @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(deliveryService.recibirDinero(id, actor), "Dinero recibido"));
     }
 
     @PostMapping("/{id}/entregar")
+    @PreAuthorize("@sectionAccess.checkAction('DELIVERY', 'ENTREGAR')")
     public ResponseEntity<ApiResponse<Orden>> entregar(@PathVariable Long id, @Valid @RequestBody EntregaRequest req,
                                                        @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(deliveryService.entregar(id, req, actor), "Pedido entregado"));

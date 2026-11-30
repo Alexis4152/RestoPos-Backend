@@ -136,6 +136,9 @@ public class RoleDataInitializer implements CommandLineRunner {
         List<Role> systemRoles = roleRepository.findAllByIsSystemTrue();
         int updated = 0;
         for (Role r : systemRoles) {
+            // Solo los de plataforma (super admin, supervisor): al ADMIN de cada tienda le
+            // pone sus módulos el supervisor desde Roles y permisos; no se le regresan solos.
+            if (r.getTienda() != null) continue;
             if (!r.getSections().containsAll(EnumSet.allOf(AppSection.class))) {
                 r.getSections().addAll(EnumSet.allOf(AppSection.class));
                 roleRepository.save(r);

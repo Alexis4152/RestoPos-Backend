@@ -30,5 +30,7 @@ public class RepartidorRoleBackfill implements CommandLineRunner {
             roleService.ensureRepartidorRole(t);
             roleService.ensureCajeroRole(t);
         }
+        // Roles que existían antes de las acciones: arrancan con las de su puesto (una sola vez).
+        roleService.configurarAccionesIniciales();
     }
 }

@@ -38,14 +38,14 @@ public class ModificadorGrupoController {
 
     /** Grupos de otros productos de la misma categoría, para copiarlos a este — ver ModificadorGrupoService#findCopiablesDeLaMismaCategoria. */
     @GetMapping("/api/products/{productoId}/modificador-grupos/copiables")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
+    @PreAuthorize("@sectionAccess.checkAction('MENU', 'EDITAR')")
     public ResponseEntity<ApiResponse<List<ModificadorGrupoCopiableView>>> copiables(@PathVariable Long productoId,
                                                                                       @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(modificadorGrupoService.findCopiablesDeLaMismaCategoria(productoId, actor), null));
     }
 
     @PostMapping("/api/products/{productoId}/modificador-grupos")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
+    @PreAuthorize("@sectionAccess.checkAction('MENU', 'EDITAR')")
     public ResponseEntity<ApiResponse<ModificadorGrupo>> create(@PathVariable Long productoId,
                                                                  @Valid @RequestBody ModificadorGrupoRequest req,
                                                                  @AuthenticationPrincipal User actor) {
@@ -54,7 +54,7 @@ public class ModificadorGrupoController {
 
     /** Nuevo orden de los grupos del producto: lista con los ids de todos sus grupos activos, el primero arriba. */
     @PutMapping("/api/products/{productoId}/modificador-grupos/orden")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
+    @PreAuthorize("@sectionAccess.checkAction('MENU', 'EDITAR')")
     public ResponseEntity<ApiResponse<List<ModificadorGrupo>>> reordenar(@PathVariable Long productoId,
                                                                           @RequestBody List<Long> grupoIds,
                                                                           @AuthenticationPrincipal User actor) {
@@ -62,7 +62,7 @@ public class ModificadorGrupoController {
     }
 
     @PutMapping("/api/modificador-grupos/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
+    @PreAuthorize("@sectionAccess.checkAction('MENU', 'EDITAR')")
     public ResponseEntity<ApiResponse<ModificadorGrupo>> update(@PathVariable Long id,
                                                                  @Valid @RequestBody ModificadorGrupoRequest req,
                                                                  @AuthenticationPrincipal User actor) {
@@ -80,7 +80,7 @@ public class ModificadorGrupoController {
 
     /** Supervisor, al tomar la orden: nombre y precio nuevos de una opción ({"nombre", "precioExtra"}). */
     @PatchMapping("/api/modificador-opciones/{id}")
-    @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'TAKEAWAY')")
+    @PreAuthorize("@sectionAccess.checkAction('ORDERS', 'OPCIONES')")
     public ResponseEntity<ApiResponse<com.nexora.restopos.model.ModificadorOpcion>> editarOpcionVenta(
             @PathVariable Long id, @RequestBody com.nexora.restopos.dto.ExtrasVentaDtos.Opcion req,
             @AuthenticationPrincipal User actor) {
@@ -89,7 +89,7 @@ public class ModificadorGrupoController {
 
     /** Supervisor, al tomar la orden: quita la opción del platillo (ya no se ofrece). */
     @DeleteMapping("/api/modificador-opciones/{id}")
-    @PreAuthorize("@sectionAccess.checkAny('ORDERS', 'TAKEAWAY')")
+    @PreAuthorize("@sectionAccess.checkAction('ORDERS', 'OPCIONES')")
     public ResponseEntity<ApiResponse<Void>> quitarOpcionVenta(@PathVariable Long id, @AuthenticationPrincipal User actor) {
         modificadorGrupoService.quitarOpcionVenta(id, actor);
         return ResponseEntity.ok(ApiResponse.ok(null, "Opción quitada"));
@@ -105,7 +105,7 @@ public class ModificadorGrupoController {
     }
 
     @DeleteMapping("/api/modificador-grupos/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
+    @PreAuthorize("@sectionAccess.checkAction('MENU', 'EDITAR')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id, @AuthenticationPrincipal User actor) {
         modificadorGrupoService.delete(id, actor);
         return ResponseEntity.ok(ApiResponse.ok(null, "Grupo eliminado"));

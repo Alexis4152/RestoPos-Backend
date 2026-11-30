@@ -99,6 +99,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .role(user.getRole().getName())
                 .sections(user.getRole().getSections().stream().map(Enum::name).toList())
+                .actionGrants(new java.util.ArrayList<>(user.getRole().getActionGrants()))
                 .tienda(user.getTienda())
                 .mustChangePassword(Boolean.TRUE.equals(user.getMustChangePassword()))
                 .webSlug(user.getTienda() == null ? null : tiendaInfoRepository.findByTiendaId(user.getTienda().getId())
