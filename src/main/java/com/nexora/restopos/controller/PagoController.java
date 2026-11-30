@@ -36,6 +36,15 @@ public class PagoController {
         return ResponseEntity.ok(ApiResponse.ok(pagoService.registrar(cuentaId, req, actor), "Pago registrado"));
     }
 
+    /** Pago mixto: dos métodos que juntos cubren toda la cuenta; se registran juntos o ninguno. */
+    @PostMapping("/api/accounts/{cuentaId}/payments/mixto")
+    @PreAuthorize("@sectionAccess.check('CASH_CUTS')")
+    public ResponseEntity<ApiResponse<List<Pago>>> registrarMixto(@PathVariable Long cuentaId,
+                                                                   @Valid @RequestBody com.nexora.restopos.dto.PagoMixtoRequest req,
+                                                                   @AuthenticationPrincipal User actor) {
+        return ResponseEntity.ok(ApiResponse.ok(pagoService.registrarMixto(cuentaId, req, actor), "Pago registrado"));
+    }
+
     @PostMapping("/api/payments/{id}/cancel")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
     public ResponseEntity<ApiResponse<Void>> cancelar(@PathVariable Long id, @RequestBody(required = false) CancelRequest req,

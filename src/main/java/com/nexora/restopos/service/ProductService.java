@@ -95,8 +95,9 @@ public class ProductService {
 
     /** Solo un supervisor (o el super admin) cambia el precio de un platillo al tomar la orden. */
     public void exigirSupervisor(User actor) {
-        if (!tenantScope.isSupervisor(actor) && !tenantScope.isSuperAdmin(actor)) {
-            throw new org.springframework.security.access.AccessDeniedException("Solo un supervisor puede cambiar el precio del platillo");
+        // Admin, supervisor y super admin (isAdminLevel); cajero y mesero no.
+        if (!tenantScope.isAdminLevel(actor)) {
+            throw new org.springframework.security.access.AccessDeniedException("Solo un admin o supervisor puede cambiar el precio del platillo");
         }
     }
 

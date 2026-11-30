@@ -136,6 +136,26 @@ public class PagoService {
     }
 
     /**
+     * Pago mixto: los dos pagos (métodos distintos) se registran juntos y deben cubrir TODA la
+     * cuenta. Si alguno falla o no alcanzan, no se registra ninguno (todo en una transacción).
+     */
+    @Transactional
+    public List<Pago> registrarMixto(Long cuentaId, com.nexora.restopos.dto.PagoMixtoRequest req, User actor) {
+        List<PagoRequest> pagos = req.getPagos();
+        if (pagos.get(0).getMetodo() == pagos.get(1).getMetodo()) {
+            throw new IllegalArgumentException("Un pago mixto lleva dos métodos distintos");
+        }
+        List<Pago> registrados = new java.util.ArrayList<>();
+        for (PagoRequest p : pagos) registrados.add(registrar(cuentaId, p, actor));
+        Cuenta cuenta = cuentaService.findById(cuentaId, actor);
+        if (cuenta.getEstado() != CuentaEstado.PAGADA) {
+            throw new IllegalStateException("El pago mixto debe cubrir toda la cuenta (faltan $"
+                    + cuenta.getTotal().subtract(cuenta.getTotalPagado()) + ")");
+        }
+        return registrados;
+    }
+
+    /**
      * Cancela un pago: el dinero nunca se quedó (cobro equivocado). Solo con su corte abierto y
      * la orden sin cerrar; si ya no se puede, lo que aplica es {@link #devolver}.
      */

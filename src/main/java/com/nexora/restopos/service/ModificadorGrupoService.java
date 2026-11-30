@@ -287,10 +287,10 @@ public class ModificadorGrupoService {
     /** Precio máximo de una opción (cabe en la columna y evita errores de dedo enormes). */
     private static final java.math.BigDecimal PRECIO_OPCION_MAXIMO = new java.math.BigDecimal("99999.99");
 
-    /** Cambiar o quitar opciones del platillo al tomar la orden: solo el supervisor. */
+    /** Cambiar o quitar opciones del platillo al tomar la orden: admin, supervisor y super admin. */
     private void exigirSupervisor(User actor) {
-        if (!tenantScope.isSupervisor(actor)) {
-            throw new org.springframework.security.access.AccessDeniedException("Solo un supervisor puede cambiar las opciones del platillo");
+        if (!tenantScope.isAdminLevel(actor)) {
+            throw new org.springframework.security.access.AccessDeniedException("Solo un admin o supervisor puede cambiar las opciones del platillo");
         }
     }
 

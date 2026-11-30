@@ -63,7 +63,7 @@ public class CuentaController {
     }
 
     @PostMapping("/api/accounts/{id}/cancel")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MESERO')")
+    @PreAuthorize("hasAnyRole('CAJERO', 'ADMIN', 'SUPERVISOR', 'SUPER_ADMIN')") // cajero para arriba; el mesero no
     public ResponseEntity<ApiResponse<Void>> cancelar(@PathVariable Long id, @RequestBody(required = false) CancelRequest req,
                                                        @AuthenticationPrincipal User actor) {
         cuentaService.cancelar(id, req != null ? req.getMotivo() : null, actor);
