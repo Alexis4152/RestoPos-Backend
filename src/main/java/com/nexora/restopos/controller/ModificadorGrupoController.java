@@ -28,6 +28,7 @@ import java.util.List;
 public class ModificadorGrupoController {
 
     private final ModificadorGrupoService modificadorGrupoService;
+    private final com.nexora.restopos.service.AuditoriaService auditoriaService;
 
     @GetMapping("/api/products/{productoId}/modificador-grupos")
     @PreAuthorize("@sectionAccess.checkAny('MENU', 'ORDERS', 'TAKEAWAY')")
@@ -49,7 +50,7 @@ public class ModificadorGrupoController {
     public ResponseEntity<ApiResponse<ModificadorGrupo>> create(@PathVariable Long productoId,
                                                                  @Valid @RequestBody ModificadorGrupoRequest req,
                                                                  @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(modificadorGrupoService.create(productoId, req, actor), "Grupo creado"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "GRUPO_MODIFICADORES_CREADO", "ModificadorGrupo", modificadorGrupoService.create(productoId, req, actor), null, req), "Grupo creado"));
     }
 
     /** Nuevo orden de los grupos del producto: lista con los ids de todos sus grupos activos, el primero arriba. */
@@ -66,7 +67,7 @@ public class ModificadorGrupoController {
     public ResponseEntity<ApiResponse<ModificadorGrupo>> update(@PathVariable Long id,
                                                                  @Valid @RequestBody ModificadorGrupoRequest req,
                                                                  @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(modificadorGrupoService.update(id, req, actor), "Grupo actualizado"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "GRUPO_MODIFICADORES_EDITADO", "ModificadorGrupo", modificadorGrupoService.update(id, req, actor), null, req), "Grupo actualizado"));
     }
 
     /** Grupo de Extras: cambiar el precio de un extra desde la toma de orden (se guarda en el platillo). */
@@ -107,7 +108,9 @@ public class ModificadorGrupoController {
     @DeleteMapping("/api/modificador-grupos/{id}")
     @PreAuthorize("@sectionAccess.checkAction('MENU', 'EDITAR')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id, @AuthenticationPrincipal User actor) {
+        Object antesBorrado = com.nexora.restopos.service.AuditoriaService.mapa("grupo", modificadorGrupoService.findById(id, actor).getNombre());
         modificadorGrupoService.delete(id, actor);
+        auditoriaService.log(actor, "GRUPO_MODIFICADORES_ELIMINADO", "ModificadorGrupo", id, antesBorrado, null, null);
         return ResponseEntity.ok(ApiResponse.ok(null, "Grupo eliminado"));
     }
 }

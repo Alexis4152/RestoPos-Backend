@@ -47,6 +47,7 @@ public class CashCutController {
 
     private final CashCutService cashCutService;
     private final CashMovementService cashMovementService;
+    private final com.nexora.restopos.service.AuditoriaService auditoriaService;
 
     // Columnas ordenables de la tabla (clave que manda el frontend -> propiedad JPQL);
     // cualquier otra clave usa el orden por defecto. Ver SortParams.
@@ -197,7 +198,7 @@ public class CashCutController {
     @PreAuthorize("@sectionAccess.checkAction('CASH_CUTS', 'MI_CORTE')")
     public ResponseEntity<ApiResponse<CashCut>> open(@Valid @RequestBody CashCutOpenRequest req,
                                                       @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashCutService.open(req, actor), "Corte abierto"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "ABRIR_CORTE", "CashCut", cashCutService.open(req, actor), null, req), "Corte abierto"));
     }
 
     /**
@@ -209,7 +210,7 @@ public class CashCutController {
     public ResponseEntity<ApiResponse<CashCut>> close(@PathVariable Long id,
                                                        @Valid @RequestBody CashCutCloseRequest req,
                                                        @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashCutService.close(id, req, actor), "Corte cerrado"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "CERRAR_CORTE", "CashCut", cashCutService.close(id, req, actor), null, req), "Corte cerrado"));
     }
 
     /** Cortes con diferencia de arqueo sin resolver (contador de la pestaña Historial). */
@@ -225,7 +226,7 @@ public class CashCutController {
     public ResponseEntity<ApiResponse<CashCut>> resolveCount(@PathVariable Long id,
                                                               @Valid @RequestBody ArqueoResolveRequest req,
                                                               @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashCutService.resolveArqueo(id, req, actor), "Diferencia resuelta"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "RESOLVER_DIFERENCIA_CORTE", "CashCut", cashCutService.resolveArqueo(id, req, actor), null, req), "Diferencia resuelta"));
     }
 
     /**
@@ -237,7 +238,7 @@ public class CashCutController {
     public ResponseEntity<ApiResponse<CashCut>> endOfDay(@PathVariable Long id,
                                                           @Valid @RequestBody CashCutCloseRequest req,
                                                           @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashCutService.endOfDay(id, req, actor), "Corte de fin de día realizado"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "CORTE_FIN_DE_DIA", "CashCut", cashCutService.endOfDay(id, req, actor), null, req), "Corte de fin de día realizado"));
     }
 
     /** Cierre forzado por un administrador, indicando cómo se contó el efectivo. */
@@ -246,7 +247,7 @@ public class CashCutController {
     public ResponseEntity<ApiResponse<CashCut>> forceClose(@PathVariable Long id,
                                                             @Valid @RequestBody CashCutForceCloseRequest req,
                                                             @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashCutService.forceClose(id, req, actor), "Corte cerrado"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "FORZAR_CIERRE_CORTE", "CashCut", cashCutService.forceClose(id, req, actor), null, req), "Corte cerrado"));
     }
 
     /** Movimientos de efectivo (gastos, retiros, aportes...) registrados en un corte. */
@@ -272,7 +273,7 @@ public class CashCutController {
     public ResponseEntity<ApiResponse<CashMovement>> addMovement(@PathVariable Long id,
                                                                   @Valid @RequestBody CashMovementRequest req,
                                                                   @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashMovementService.registerOnCut(id, req, actor), "Movimiento registrado"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "MOVIMIENTO_EFECTIVO", "CashMovement", cashMovementService.registerOnCut(id, req, actor), null, req), "Movimiento registrado"));
     }
 
     /** Sube la foto de un comprobante; devuelve su ruta para mandarla en el movimiento/pago. */

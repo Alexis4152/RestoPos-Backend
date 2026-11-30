@@ -44,6 +44,7 @@ public class CashRegisterController {
     private final CashRegisterService cashRegisterService;
     private final CashMovementService cashMovementService;
     private final CashReportRecipientService recipientService;
+    private final com.nexora.restopos.service.AuditoriaService auditoriaService;
 
     @GetMapping
     @PreAuthorize("@sectionAccess.check('CASH_CUTS')")
@@ -55,7 +56,7 @@ public class CashRegisterController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
     public ResponseEntity<ApiResponse<CashRegister>> create(@Valid @RequestBody CashRegisterRequest req,
                                                              @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashRegisterService.create(req, actor), "Caja creada"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "CAJA_CREADA", "CashRegister", cashRegisterService.create(req, actor), null, req), "Caja creada"));
     }
 
     @PutMapping("/{id}")
@@ -63,14 +64,14 @@ public class CashRegisterController {
     public ResponseEntity<ApiResponse<CashRegister>> update(@PathVariable Long id,
                                                              @Valid @RequestBody CashRegisterRequest req,
                                                              @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashRegisterService.update(id, req, actor), "Caja actualizada"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "CAJA_EDITADA", "CashRegister", cashRegisterService.update(id, req, actor), null, req), "Caja actualizada"));
     }
 
     /** Reabre una caja que ya hizo su corte de fin de día (solo administrador/supervisor). */
     @PostMapping("/{id}/reopen-day")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
     public ResponseEntity<ApiResponse<CashRegister>> reopenDay(@PathVariable Long id, @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashRegisterService.reopenDay(id, actor), "Caja reabierta"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "CAJA_DIA_REABIERTO", "CashRegister", cashRegisterService.reopenDay(id, actor), null, null), "Caja reabierta"));
     }
 
     /** Movimiento de efectivo con la caja cerrada: un cajero, solo gastos o retiros al recibirla. */
@@ -79,7 +80,7 @@ public class CashRegisterController {
     public ResponseEntity<ApiResponse<CashMovement>> closedMovement(@PathVariable Long id,
                                                                      @Valid @RequestBody CashMovementRequest req,
                                                                      @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashMovementService.registerOnClosedRegister(id, req, actor), "Movimiento registrado"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "MOVIMIENTO_EFECTIVO_CAJA_CERRADA", "CashMovement", cashMovementService.registerOnClosedRegister(id, req, actor), null, req), "Movimiento registrado"));
     }
 
     /** Personal de la tienda para los selects de quién puso/retiró/pagó dinero. */
@@ -101,7 +102,7 @@ public class CashRegisterController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'SUPERVISOR')")
     public ResponseEntity<ApiResponse<CashReportRecipientService.RecipientsConfig>> updateReportRecipients(
             @Valid @RequestBody ReportRecipientsRequest req, @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(recipientService.update(req, actor), "Destinatarios guardados"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "DESTINATARIOS_REPORTE_CAJA", "CashRegister", recipientService.update(req, actor), null, req), "Destinatarios guardados"));
     }
 
     @GetMapping("/handovers")
@@ -126,6 +127,6 @@ public class CashRegisterController {
     public ResponseEntity<ApiResponse<HandoverDto>> resolve(@PathVariable Long cutId,
                                                             @Valid @RequestBody HandoverResolveRequest req,
                                                             @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(cashRegisterService.resolveHandover(cutId, req, actor), "Diferencia resuelta"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "RESOLVER_ENTREGA_CAJA", "CashCut", cashRegisterService.resolveHandover(cutId, req, actor), null, req), "Diferencia resuelta"));
     }
 }

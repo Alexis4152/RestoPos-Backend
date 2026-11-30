@@ -7,6 +7,7 @@ import com.nexora.restopos.model.User;
 import com.nexora.restopos.repository.AuditoriaRepository;
 import com.nexora.restopos.security.TenantScope;
 import lombok.RequiredArgsConstructor;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,7 +32,10 @@ public class AuditoriaService {
         try {
             Auditoria a = new Auditoria();
             a.setUsuario(actor);
-            a.setTienda(actor != null ? actor.getTienda() : null);
+            // La tienda en la que se hizo: la del usuario, o la que eligió el supervisor/super admin.
+            com.nexora.restopos.model.Tienda tienda = null;
+            try { tienda = actor != null ? tenantScope.tiendaForWrite(actor) : null; } catch (RuntimeException ignored) { /* sin petición */ }
+            a.setTienda(tienda != null ? tienda : actor != null ? actor.getTienda() : null);
             a.setAccion(accion);
             a.setEntidad(entidad);
             a.setEntidadId(entidadId);
@@ -63,7 +67,51 @@ public class AuditoriaService {
     }
 
     public Page<Auditoria> findAll(Pageable pageable, User actor) {
-        return auditoriaRepository.search(tenantScope.scopeId(actor), pageable);
+        return buscar(null, null, null, null, null, pageable, actor);
+    }
+
+    /**
+     * Bitácora de la tienda en la que actúa el supervisor o super admin, con filtros opcionales:
+     * fechas (inclusive), usuario, acción y texto libre (busca en acción, motivo, valores y usuario).
+     */
+    public Page<Auditoria> buscar(java.time.LocalDate desde, java.time.LocalDate hasta, Long usuarioId, String accion, String q,
+                                  Pageable pageable, User actor) {
+        java.time.LocalDateTime d = desde != null ? desde.atStartOfDay() : java.time.LocalDateTime.of(2000, 1, 1, 0, 0);
+        java.time.LocalDateTime h = hasta != null ? hasta.plusDays(1).atStartOfDay() : java.time.LocalDateTime.of(2999, 1, 1, 0, 0);
+        String texto = q == null || q.isBlank() ? "" : "%" + q.trim().toLowerCase() + "%";
+        return auditoriaRepository.buscar(tenantScope.scopeId(actor), d, h, usuarioId == null ? 0L : usuarioId,
+                accion == null ? "" : accion.trim(), texto, pageable);
+    }
+
+    /** Para los filtros: acciones que hay en la bitácora de la tienda y quién las hizo. */
+    public java.util.Map<String, Object> opciones(User actor) {
+        Long tiendaId = tenantScope.scopeId(actor);
+        List<java.util.Map<String, Object>> usuarios = auditoriaRepository.usuarios(tiendaId).stream()
+                .map(r -> java.util.Map.<String, Object>of("id", r[0], "name", r[1])).toList();
+        return java.util.Map.of("acciones", auditoriaRepository.acciones(tiendaId), "usuarios", usuarios);
+    }
+
+    /** Registra y devuelve el resultado (para envolver la llamada al servicio en un controller). */
+    public <T> T registrar(User actor, String accion, String entidad, T resultado, Object antes, Object despues) {
+        log(actor, accion, entidad, idDe(resultado), antes, despues, null);
+        return resultado;
+    }
+
+    /** Mapa ordenado {clave: valor} sin los valores vacíos, para guardar solo lo útil. */
+    public static java.util.Map<String, Object> mapa(Object... kv) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        for (int i = 0; i + 1 < kv.length; i += 2) if (kv[i + 1] != null) m.put(String.valueOf(kv[i]), kv[i + 1]);
+        return m;
+    }
+
+    private static Long idDe(Object o) {
+        if (o == null) return null;
+        try {
+            Object id = o.getClass().getMethod("getId").invoke(o);
+            return id instanceof Number n ? n.longValue() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private String toJson(Object value) {

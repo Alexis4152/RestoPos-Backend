@@ -32,6 +32,7 @@ public class RoleService {
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
     private final TenantScope tenantScope;
+    private final AuditoriaService auditoriaService;
 
     /**
      * Lista los roles activos visibles para el actor: los de su tienda, o todos si es
@@ -159,6 +160,8 @@ public class RoleService {
             }
             r.setName(req.getName());
         }
+        Object antes = AuditoriaService.mapa("modulos", new java.util.TreeSet<>(r.getSections().stream().map(Enum::name).toList()),
+                "acciones", new java.util.TreeSet<>(r.getActionGrants()));
         r.setDescription(req.getDescription());
         Set<AppSection> secciones = sanitizeSections(req.getSections(), esAdmin);
         Set<String> acciones = sanitizeAcciones(req.getActionGrants(), secciones);
@@ -177,16 +180,25 @@ public class RoleService {
         r.setAccionesConfiguradas(true);
         r.setUpdatedBy(actor);
         Role saved = roleRepository.save(r);
+        auditoriaService.log(actor, "ROL_PERMISOS", "Role", saved.getId(), antes,
+                AuditoriaService.mapa("modulos", new java.util.TreeSet<>(secciones.stream().map(Enum::name).toList()),
+                        "acciones", new java.util.TreeSet<>(acciones)), saved.getName());
         // Cascada: lo que el admin ya no tiene, se les quita a los roles de su tienda.
         if (esAdmin && tiendaId != null) {
             for (Role otro : roleRepository.findAllByTiendaIdAndIsActiveTrueOrderByNameAsc(tiendaId)) {
                 if (otro.getId().equals(saved.getId())) continue;
+                Object antesOtro = AuditoriaService.mapa("modulos", new java.util.TreeSet<>(otro.getSections().stream().map(Enum::name).toList()),
+                        "acciones", new java.util.TreeSet<>(otro.getActionGrants()));
                 boolean cambio = otro.getSections().retainAll(secciones);
                 cambio |= otro.getActionGrants().removeIf(a -> !acciones.contains(a)
                         || !otro.getSections().contains(AppSection.valueOf(a.substring(0, a.indexOf(':')))));
                 if (cambio) {
                     otro.setUpdatedBy(actor);
                     roleRepository.save(otro);
+                    auditoriaService.log(actor, "ROL_PERMISOS_CASCADA", "Role", otro.getId(), antesOtro,
+                            AuditoriaService.mapa("modulos", new java.util.TreeSet<>(otro.getSections().stream().map(Enum::name).toList()),
+                                    "acciones", new java.util.TreeSet<>(otro.getActionGrants())),
+                            otro.getName() + " (se le quitó lo que el admin ya no tiene)");
                 }
             }
         }

@@ -43,6 +43,7 @@ public class ProductController {
     private final ProductBulkImportService productBulkImportService;
     private final com.nexora.restopos.service.MenuDiaService menuDiaService;
     private final com.nexora.restopos.security.TenantScope tenantScope;
+    private final com.nexora.restopos.service.AuditoriaService auditoriaService;
 
     /**
      * Buscadores al tomar una orden ({@code paraOrdenar=true}): si la tienda tiene menú de hoy,
@@ -261,7 +262,7 @@ public class ProductController {
     @PreAuthorize("@sectionAccess.checkAnyAction('MENU:CREAR', 'INVENTORY:CREAR')")
     public ResponseEntity<ApiResponse<Product>> create(@Valid @RequestBody ProductRequest req,
                                                         @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(productService.create(req, actor), "Producto creado"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "PRODUCTO_CREADO", "Product", productService.create(req, actor), null, req), "Producto creado"));
     }
 
     /**
@@ -277,7 +278,9 @@ public class ProductController {
     public ResponseEntity<ApiResponse<Product>> update(@PathVariable Long id,
                                                         @Valid @RequestBody ProductRequest req,
                                                         @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(productService.update(id, req, actor), "Producto actualizado"));
+        Product antesP = productService.findById(id, actor);
+        Object antes = com.nexora.restopos.service.AuditoriaService.mapa("nombre", antesP.getName(), "precio", antesP.getPrice(), "existencias", antesP.getStock());
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "PRODUCTO_EDITADO", "Product", productService.update(id, req, actor), antes, req), "Producto actualizado"));
     }
 
     /**
@@ -305,7 +308,7 @@ public class ProductController {
                                                                   @AuthenticationPrincipal User actor) {
         Boolean disponible = body != null ? body.get("disponible") : null;
         if (disponible == null) throw new IllegalArgumentException("Indica si el platillo está disponible");
-        Product p = productService.cambiarDisponible(id, disponible, actor);
+        Product p = auditoriaService.registrar(actor, "DISPONIBILIDAD_PRODUCTO", "Product", productService.cambiarDisponible(id, disponible, actor), null, com.nexora.restopos.service.AuditoriaService.mapa("disponible", disponible));
         return ResponseEntity.ok(ApiResponse.ok(p, disponible ? "\"" + p.getName() + "\" disponible de nuevo" : "\"" + p.getName() + "\" marcado como agotado"));
     }
 
@@ -324,7 +327,7 @@ public class ProductController {
     public ResponseEntity<ApiResponse<Product>> adjustStock(@PathVariable Long id,
                                                              @Valid @RequestBody InventoryAdjustRequest req,
                                                              @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(productService.adjustStock(id, req, actor), "Stock ajustado"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "AJUSTE_STOCK", "Product", productService.adjustStock(id, req, actor), null, req), "Stock ajustado"));
     }
 
     /**
@@ -364,7 +367,10 @@ public class ProductController {
     @DeleteMapping("/{id}")
     @PreAuthorize("@sectionAccess.checkAnyAction('MENU:ELIMINAR', 'INVENTORY:ELIMINAR')")
     public ResponseEntity<ApiResponse<Void>> deactivate(@PathVariable Long id, @AuthenticationPrincipal User actor) {
+        Product borrado = productService.findById(id, actor);
+        Object antesBorrado = com.nexora.restopos.service.AuditoriaService.mapa("nombre", borrado.getName(), "precio", borrado.getPrice(), "existencias", borrado.getStock());
         productService.deactivate(id, actor);
+        auditoriaService.log(actor, "PRODUCTO_ELIMINADO", "Product", id, antesBorrado, null, null);
         return ResponseEntity.ok(ApiResponse.ok(null, "Producto desactivado"));
     }
 
@@ -394,7 +400,7 @@ public class ProductController {
     @PostMapping(value = "/bulk-import", consumes = "multipart/form-data")
     public ResponseEntity<ApiResponse<BulkImportResult>> bulkImport(@RequestParam("file") MultipartFile file,
                                                                      @AuthenticationPrincipal User actor) {
-        BulkImportResult result = productBulkImportService.importFile(file, actor);
+        BulkImportResult result = auditoriaService.registrar(actor, "CARGA_MASIVA_PRODUCTOS", "Product", productBulkImportService.importFile(file, actor), null, com.nexora.restopos.service.AuditoriaService.mapa("archivo", file.getOriginalFilename()));
         String message = result.getErrorCount() == 0
                 ? result.getCreated() + " producto(s) creado(s) correctamente"
                 : result.getCreated() + " producto(s) creado(s), " + result.getErrorCount() + " con error";

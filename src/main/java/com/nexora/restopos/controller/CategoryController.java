@@ -30,6 +30,7 @@ import java.util.List;
 public class CategoryController {
 
     private final CategoryService categoryService;
+    private final com.nexora.restopos.service.AuditoriaService auditoriaService;
 
     /**
      * Lista todas las categorías de la tienda del usuario autenticado.
@@ -66,7 +67,7 @@ public class CategoryController {
     @PostMapping
     @PreAuthorize("@sectionAccess.checkAction('MENU', 'CREAR')")
     public ResponseEntity<ApiResponse<Category>> create(@Valid @RequestBody CategoryRequest req, @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(categoryService.create(req, actor), "Categoría creada"));
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "CATEGORIA_CREADA", "Category", categoryService.create(req, actor), null, req), "Categoría creada"));
     }
 
     /**
@@ -82,7 +83,8 @@ public class CategoryController {
     public ResponseEntity<ApiResponse<Category>> update(@PathVariable Long id,
                                                          @Valid @RequestBody CategoryRequest req,
                                                          @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(categoryService.update(id, req, actor), "Categoría actualizada"));
+        Object antes = com.nexora.restopos.service.AuditoriaService.mapa("nombre", categoryService.findById(id, actor).getName());
+        return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "CATEGORIA_EDITADA", "Category", categoryService.update(id, req, actor), antes, req), "Categoría actualizada"));
     }
 
     /**
@@ -95,7 +97,9 @@ public class CategoryController {
     @DeleteMapping("/{id}")
     @PreAuthorize("@sectionAccess.checkAction('MENU', 'ELIMINAR')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id, @AuthenticationPrincipal User actor) {
+        Object antesBorrada = com.nexora.restopos.service.AuditoriaService.mapa("nombre", categoryService.findById(id, actor).getName());
         categoryService.delete(id, actor);
+        auditoriaService.log(actor, "CATEGORIA_ELIMINADA", "Category", id, antesBorrada, null, null);
         return ResponseEntity.ok(ApiResponse.ok(null, "Categoría eliminada"));
     }
 

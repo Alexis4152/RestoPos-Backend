@@ -36,6 +36,7 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
+    private final com.nexora.restopos.service.AuditoriaService auditoriaService;
 
     /**
      * Lista los usuarios de la tienda del usuario autenticado, con filtros
@@ -108,6 +109,7 @@ public class UserController {
         // de la llamada ya no hay forma de distinguir "se creó" de "se reactivó".
         boolean reactivating = userService.isReactivatableEmail(req.getEmail());
         User saved = userService.create(req, actor);
+        auditoriaService.log(actor, "USUARIO_CREADO", "User", saved.getId(), null, com.nexora.restopos.service.AuditoriaService.mapa("nombre", saved.getName(), "correo", saved.getEmail(), "rol", saved.getRole() != null ? saved.getRole().getName() : null, "activo", saved.getIsActive()), null);
         String message = reactivating
                 ? "Ese correo ya tenía un usuario desactivado — se reactivó en vez de crear uno nuevo"
                 : "Usuario creado";
@@ -126,7 +128,13 @@ public class UserController {
     public ResponseEntity<ApiResponse<User>> update(@PathVariable Long id,
                                                      @Valid @RequestBody UserRequest req,
                                                      @AuthenticationPrincipal User actor) {
-        return ResponseEntity.ok(ApiResponse.ok(userService.update(id, req, actor), "Usuario actualizado"));
+        User previo = userService.findById(id, actor);
+        Object antes = com.nexora.restopos.service.AuditoriaService.mapa("nombre", previo.getName(), "correo", previo.getEmail(), "rol", previo.getRole() != null ? previo.getRole().getName() : null, "activo", previo.getIsActive());
+        User actualizado = userService.update(id, req, actor);
+        java.util.Map<String, Object> despues = com.nexora.restopos.service.AuditoriaService.mapa("nombre", actualizado.getName(), "correo", actualizado.getEmail(), "rol", actualizado.getRole() != null ? actualizado.getRole().getName() : null, "activo", actualizado.getIsActive());
+        if (req.getPassword() != null && !req.getPassword().isBlank()) despues.put("contrasena", "cambiada");
+        auditoriaService.log(actor, "USUARIO_EDITADO", "User", id, antes, despues, null);
+        return ResponseEntity.ok(ApiResponse.ok(actualizado, "Usuario actualizado"));
     }
 
     /**
@@ -138,7 +146,10 @@ public class UserController {
     @DeleteMapping("/{id}")
     @PreAuthorize("@sectionAccess.check('USERS') and hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
     public ResponseEntity<ApiResponse<Void>> deactivate(@PathVariable Long id, @AuthenticationPrincipal User actor) {
+        User baja = userService.findById(id, actor);
+        Object antesBaja = com.nexora.restopos.service.AuditoriaService.mapa("nombre", baja.getName(), "correo", baja.getEmail(), "rol", baja.getRole() != null ? baja.getRole().getName() : null, "activo", baja.getIsActive());
         userService.deactivate(id, actor);
+        auditoriaService.log(actor, "USUARIO_DADO_DE_BAJA", "User", id, antesBaja, null, null);
         return ResponseEntity.ok(ApiResponse.ok(null, "Usuario desactivado"));
     }
 }

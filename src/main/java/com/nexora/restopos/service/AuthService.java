@@ -47,6 +47,7 @@ public class AuthService {
     private final com.nexora.restopos.repository.TiendaInfoRepository tiendaInfoRepository;
     private final EmailService emailService;
     private final MailConfigService mailConfigService;
+    private final AuditoriaService auditoriaService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Value("${app.jwt.refresh-expiration}")
@@ -215,6 +216,8 @@ public class AuthService {
         actor.setMustChangePassword(false);
         userRepository.save(actor);
         refreshTokenRepository.revokeAllForUser(actor);
+        // Solo que la cambió, nunca la contraseña.
+        auditoriaService.log(actor, "CAMBIO_CONTRASENA", "User", actor.getId(), null, null, "La cambió el propio usuario");
     }
 
     /**
