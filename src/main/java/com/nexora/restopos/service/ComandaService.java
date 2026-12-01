@@ -58,13 +58,13 @@ public class ComandaService {
         if (validos.isEmpty()) return null;
         Tienda tienda = orden.getTienda();
         boolean aCocina = tienda == null || !Boolean.FALSE.equals(tienda.getEnviarACocina());
-        return comandaRepository.save(Comanda.builder()
+        return avisarEstacion(comandaRepository.save(Comanda.builder()
                 .tiendaId(tienda != null ? tienda.getId() : null)
                 .ordenId(ordenId)
                 .destino(aCocina ? "COCINA" : "CAJA")
                 .detalleIds(validos.stream().map(String::valueOf).collect(Collectors.joining(",")))
                 .enviadaPor(actor.getName())
-                .build());
+                .build()));
     }
 
     /** Prefijo de {@code enviadaPor} en una reimpresión: así sale en el ticket y cocina no la prepara dos veces. */
@@ -111,13 +111,22 @@ public class ComandaService {
             destino = tienda == null || !Boolean.FALSE.equals(tienda.getEnviarACocina()) ? "COCINA" : "CAJA";
         }
         if (ids.isEmpty()) throw new IllegalStateException("No hay nada que reimprimir en esta orden");
-        return comandaRepository.save(Comanda.builder()
+        return avisarEstacion(comandaRepository.save(Comanda.builder()
                 .tiendaId(orden.getTienda() != null ? orden.getTienda().getId() : null)
                 .ordenId(ordenId)
                 .destino(destino)
                 .detalleIds(ids.stream().map(String::valueOf).collect(Collectors.joining(",")))
                 .enviadaPor(PREFIJO_REIMPRESION + actor.getName())
-                .build());
+                .build()));
+    }
+
+    /**
+     * Avisa en tiempo real a la estación de impresión de la tienda que hay una comanda nueva
+     * (al confirmarse la transacción), para que la imprima al momento sin esperar a su revisión.
+     */
+    private static Comanda avisarEstacion(Comanda c) {
+        LiveEventsService.registrar(new LiveEventsService.Cambio("comanda", c.getTiendaId(), null, null));
+        return c;
     }
 
     private static List<Long> idsDe(Comanda c) {

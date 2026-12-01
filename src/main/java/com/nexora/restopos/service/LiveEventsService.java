@@ -127,7 +127,10 @@ public class LiveEventsService {
 
     // ── Agrupación por transacción ────────────────────────────────────────────────────
 
-    /** Cambio pendiente de avisar: una orden (con su tienda y cliente), una mesa o una reservación. */
+    /**
+     * Cambio pendiente de avisar: una orden (con su tienda y cliente), una mesa, una reservación o
+     * una comanda nueva en la cola (la estación de impresión la imprime al momento).
+     */
     record Cambio(String tipo, Long tiendaId, Long ordenId, Long clienteId) {}
 
     private static final Object CLAVE_TX = new Object();
@@ -165,6 +168,7 @@ public class LiveEventsService {
             try {
                 if ("mesa".equals(c.tipo())) publicarMesa(c.tiendaId());
                 else if ("reservacion".equals(c.tipo())) publicarReservacion(c.tiendaId(), c.clienteId());
+                else if ("comanda".equals(c.tipo())) aTienda(c.tiendaId(), "comanda", "{}");
                 else publicarOrden(c.tiendaId(), c.ordenId(), c.clienteId());
             } catch (Exception e) {
                 log.warn("No se pudo enviar aviso en tiempo real: {}", e.getMessage());
