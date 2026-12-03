@@ -928,6 +928,9 @@ public class OrdenService {
                 if (costoElegido == null) {
                     throw new IllegalStateException("El administrador no ha configurado el costo de envío a domicilio");
                 }
+            } else if ("PARA_LLEVAR".equals(tipo) && req.getCostoEnvioId() != null) {
+                // Para llevar con envío (opcional): solo si se eligió un costo.
+                costoElegido = costoEnvioService.resolver(tiendaOrden, req.getCostoEnvioId());
             }
         }
         com.nexora.restopos.util.Direccion.Partes dir = domicilio
@@ -1544,8 +1547,8 @@ public class OrdenService {
     public Orden cambiarEnvio(Long ordenId, Long costoEnvioId, boolean gratis, User actor) {
         Orden orden = findById(ordenId, actor);
         ensureModificable(orden);
-        if (!"DOMICILIO".equals(orden.getTipoEntrega())) {
-            throw new IllegalArgumentException("Solo los pedidos a domicilio llevan envío");
+        if (!"DOMICILIO".equals(orden.getTipoEntrega()) && !"PARA_LLEVAR".equals(orden.getTipoEntrega())) {
+            throw new IllegalArgumentException("Solo los pedidos a domicilio o para llevar llevan envío");
         }
         if ("WEB".equals(orden.getOrigen())) {
             throw new IllegalStateException("El envío de un pedido de la página web no se cambia: el cliente ya vio su total");
