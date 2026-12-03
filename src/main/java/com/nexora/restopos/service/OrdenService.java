@@ -69,6 +69,7 @@ public class OrdenService {
     private final ImageStorageService imageStorageService;
     private final InventarioVentaService inventarioVentaService;
     private final com.nexora.restopos.repository.EntregaEventoRepository entregaEventoRepository;
+    private final CostoEnvioService costoEnvioService;
 
     public Page<Orden> findAll(LocalDateTime from, LocalDateTime to, OrdenEstado estado, Pageable pageable, User actor) {
         LocalDateTime effFrom = from != null ? from : MIN_DATE;
@@ -163,9 +164,18 @@ public class OrdenService {
     public static final String ENVIO_GRATIS_NOMBRE = "Envío a domicilio GRATIS";
 
     private void agregarCargoEnvio(Orden orden, BigDecimal costo) {
+        agregarCargoEnvio(orden, costo, costo.signum() == 0 ? ENVIO_GRATIS_NOMBRE : ENVIO_NOMBRE);
+    }
+
+    /** Nombre de la línea de envío con el costo elegido: "Envío a domicilio (Zona norte)". */
+    private static String nombreEnvio(com.nexora.restopos.model.CostoEnvio ce) {
+        return ENVIO_NOMBRE + " (" + ce.getNombre() + ")";
+    }
+
+    private void agregarCargoEnvio(Orden orden, BigDecimal costo, String nombre) {
         OrdenDetalle envio = new OrdenDetalle();
         envio.setOrden(orden);
-        envio.setProductoNombre(costo.signum() == 0 ? ENVIO_GRATIS_NOMBRE : ENVIO_NOMBRE);
+        envio.setProductoNombre(nombre);
         envio.setCantidad(BigDecimal.ONE);
         envio.setPrecioUnitario(costo);
         envio.setDescuento(BigDecimal.ZERO);
@@ -720,12 +730,10 @@ public class OrdenService {
         return costoEnvioDomicilio(tenantScope.tiendaForWrite(actor));
     }
 
+    /** El costo de envío predeterminado de la tienda (lo que cobra la página web), o null si no cobra envío. */
     private BigDecimal costoEnvioDomicilio(Tienda tienda) {
-        if (tienda == null) return null;
-        return tiendaInfoRepository.findByTiendaId(tienda.getId())
-                .map(TiendaInfo::getCostoEnvioDomicilio)
-                .filter(c -> c.compareTo(BigDecimal.ZERO) > 0)
-                .orElse(null);
+        BigDecimal c = costoEnvioService.predeterminado(tienda);
+        return c != null && c.signum() > 0 ? c : null;
     }
 
     /**
@@ -908,15 +916,16 @@ public class OrdenService {
             tipo = "COMER_AQUI";
         }
         boolean domicilio = "DOMICILIO".equals(tipo);
-        BigDecimal costoEnvio = null;
+        com.nexora.restopos.model.CostoEnvio costoElegido = null;
         if (mesa == null) {
             if (clienteNombre.isEmpty()) throw new IllegalArgumentException("El nombre del cliente es obligatorio");
             if ((domicilio || "RECOGER".equals(tipo)) && clienteTelefono.isEmpty()) {
                 throw new IllegalArgumentException("El teléfono del cliente es obligatorio");
             }
             if (domicilio) {
-                costoEnvio = costoEnvioDomicilio(tiendaOrden);
-                if (costoEnvio == null) {
+                // El costo elegido al capturar el pedido o, sin elegir, el predeterminado.
+                costoElegido = costoEnvioService.resolver(tiendaOrden, req.getCostoEnvioId());
+                if (costoElegido == null) {
                     throw new IllegalStateException("El administrador no ha configurado el costo de envío a domicilio");
                 }
             }
@@ -955,6 +964,7 @@ public class OrdenService {
         }
         // DOMICILIO: aparece en la pantalla de Entregas para que un repartidor la lleve.
         orden.setTipoEntrega(tipo);
+        orden.setCostoEnvioId(costoElegido != null ? costoElegido.getId() : null);
         // Sin seguimiento del repartidor en esta tienda: se cobra y entrega como para llevar.
         orden.setSinSeguimiento(domicilio && tiendaOrden != null && Boolean.FALSE.equals(tiendaOrden.getSeguimientoRepartidor()));
         orden.setEstado(OrdenEstado.ABIERTA);
@@ -962,8 +972,8 @@ public class OrdenService {
 
         // El envío entra como una línea más (cargoExtra): así se cobra en la cuenta y sale en el
         // ticket sin tocar CuentaService; ya nace ENTREGADO para que nunca quede "pendiente".
-        if (costoEnvio != null) {
-            agregarCargoEnvio(saved, costoEnvio);
+        if (costoElegido != null) {
+            agregarCargoEnvio(saved, costoElegido.getCosto(), nombreEnvio(costoElegido));
             recomputeTotals(saved);
             saved = ordenRepository.save(saved);
         }
@@ -1521,6 +1531,17 @@ public class OrdenService {
      */
     @Transactional
     public Orden cambiarEnvioGratis(Long ordenId, boolean gratis, User actor) {
+        return cambiarEnvio(ordenId, null, gratis, actor);
+    }
+
+    /**
+     * Cambia el envío de un pedido a domicilio del punto de venta: otro de los costos de envío de
+     * la tienda ({@code costoEnvioId}) o gratis. Sin {@code costoEnvioId} y sin gratis, vuelve a
+     * cobrar el que tenía (o el predeterminado, si ese ya no está disponible). Solo mientras el
+     * envío no esté en una cuenta; queda en la auditoría (antes → después).
+     */
+    @Transactional
+    public Orden cambiarEnvio(Long ordenId, Long costoEnvioId, boolean gratis, User actor) {
         Orden orden = findById(ordenId, actor);
         ensureModificable(orden);
         if (!"DOMICILIO".equals(orden.getTipoEntrega())) {
@@ -1535,22 +1556,37 @@ public class OrdenService {
         if (linea != null && linea.getCantidadFacturada().signum() > 0) {
             throw new IllegalStateException("El envío ya está en una cuenta: cancela esa cuenta para cambiarlo");
         }
-        BigDecimal costo = gratis ? BigDecimal.ZERO : costoEnvioDomicilio(orden.getTienda());
-        if (costo == null) throw new IllegalStateException("El administrador no ha configurado el costo de envío a domicilio");
-        BigDecimal anterior = linea != null ? linea.getSubtotal() : null;
+        com.nexora.restopos.model.CostoEnvio ce = null;
+        if (!gratis) {
+            if (costoEnvioId != null) {
+                ce = costoEnvioService.resolver(orden.getTienda(), costoEnvioId);
+            } else {
+                try {
+                    ce = costoEnvioService.resolver(orden.getTienda(), orden.getCostoEnvioId());
+                } catch (IllegalArgumentException yaNoEsta) {
+                    ce = costoEnvioService.resolver(orden.getTienda(), null);
+                }
+            }
+            if (ce == null) throw new IllegalStateException("El administrador no ha configurado el costo de envío a domicilio");
+        }
+        BigDecimal costo = gratis ? BigDecimal.ZERO : ce.getCosto();
+        String nombre = gratis ? ENVIO_GRATIS_NOMBRE : nombreEnvio(ce);
+        java.util.Map<String, Object> antes = linea != null
+                ? AuditoriaService.mapa("envio", linea.getProductoNombre(), "costo", linea.getSubtotal()) : null;
         if (linea == null) {
-            agregarCargoEnvio(orden, costo);
+            agregarCargoEnvio(orden, costo, nombre);
         } else {
             linea.setPrecioUnitario(costo);
             linea.setDescuento(BigDecimal.ZERO);
             linea.setSubtotal(costo.multiply(linea.getCantidad()));
-            linea.setProductoNombre(gratis ? ENVIO_GRATIS_NOMBRE : ENVIO_NOMBRE);
+            linea.setProductoNombre(nombre);
             ordenDetalleRepository.save(linea);
         }
+        if (ce != null) orden.setCostoEnvioId(ce.getId());
         recomputeTotals(orden);
         Orden saved = ordenRepository.save(orden);
-        auditoriaService.log(actor, gratis ? "ENVIO_GRATIS" : "COBRAR_ENVIO", "Orden", saved.getId(), anterior, costo,
-                gratis ? "Envío gratis" : "Se vuelve a cobrar el envío");
+        auditoriaService.log(actor, gratis ? "ENVIO_GRATIS" : "CAMBIO_ENVIO", "Orden", saved.getId(), antes,
+                AuditoriaService.mapa("envio", nombre, "costo", costo), gratis ? "Envío gratis" : nombre);
         return saved;
     }
 

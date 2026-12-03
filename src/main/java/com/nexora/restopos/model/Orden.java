@@ -196,6 +196,12 @@ public class Orden {
     @Builder.Default
     private Boolean sinSeguimiento = false;
 
+    // A domicilio: el costo de envío elegido al capturarlo (ver CostoEnvio), para saber cuál está
+    // puesto al cambiarlo. La línea de envío guarda su propio nombre y monto; null = sin envío o
+    // pedido de antes de los costos por zona.
+    @Column(name = "costo_envio_id")
+    private Long costoEnvioId;
+
     @Column(nullable = false, precision = 12, scale = 2)
     @Builder.Default
     private BigDecimal subtotal = BigDecimal.ZERO;

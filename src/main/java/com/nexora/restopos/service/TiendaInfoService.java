@@ -112,7 +112,8 @@ public class TiendaInfoService {
         info.setPaginaWeb(req.getPaginaWeb());
         info.setRedesSociales(req.getRedesSociales());
         info.setNotasAdicionales(req.getNotasAdicionales());
-        info.setCostoEnvioDomicilio(req.getCostoEnvioDomicilio());
+        // costoEnvioDomicilio ya no se edita aquí: es el espejo del costo de envío predeterminado
+        // (ver CostoEnvioService), que se maneja en su propia lista.
         return tiendaInfoRepository.save(info);
     }
 

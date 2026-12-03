@@ -47,6 +47,9 @@ public class OrdenCreateRequest {
     //  RECOGER     — pidió por teléfono y viene por él: nombre y teléfono;
     //  DOMICILIO   — se le lleva: nombre, teléfono y dirección (+ costo de envío).
     private String tipoEntrega;
+    // Solo DOMICILIO: el costo de envío elegido (CostoEnvio, activo y de la tienda). Sin elegir,
+    // se usa el predeterminado de la tienda.
+    private Long costoEnvioId;
 
     // Solo para abrir una mesa temporal (ver OrdenService#abrirMesaTemporal): zona donde se
     // pone. null = la primera zona de la tienda.

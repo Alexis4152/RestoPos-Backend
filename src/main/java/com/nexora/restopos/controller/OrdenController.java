@@ -252,6 +252,20 @@ public class OrdenController {
                 gratis ? "Envío gratis" : "Envío con costo"));
     }
 
+    /**
+     * Cambia el envío de un pedido a domicilio: {"costoEnvioId": 3} para otro costo de envío de la
+     * tienda, o {"gratis": true}. Reemplaza a /envio-gratis (que se deja para pantallas viejas).
+     */
+    @PutMapping("/{id}/envio")
+    public ResponseEntity<ApiResponse<Orden>> cambiarEnvio(@PathVariable Long id, @RequestBody java.util.Map<String, Object> body,
+                                                           @AuthenticationPrincipal User actor) {
+        boolean gratis = Boolean.TRUE.equals(body.get("gratis"));
+        Object ce = body.get("costoEnvioId");
+        Long costoEnvioId = ce instanceof Number n ? n.longValue() : null;
+        return ResponseEntity.ok(ApiResponse.ok(ordenService.cambiarEnvio(id, costoEnvioId, gratis, actor),
+                gratis ? "Envío gratis" : "Envío actualizado"));
+    }
+
     @PostMapping("/{id}/cancel")
     @PreAuthorize("@sectionAccess.checkAnyAction('ORDERS:CANCELAR_ORDEN', 'TAKEAWAY:CANCELAR')")
     public ResponseEntity<ApiResponse<Void>> cancelar(@PathVariable Long id, @RequestBody(required = false) CancelRequest req,
