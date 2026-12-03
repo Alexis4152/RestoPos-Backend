@@ -240,8 +240,8 @@ public class EscPosTicketService {
         if (orden.getMesero() != null) {
             text(buf, "Atendio: " + wrap(orden.getMesero().getName()) + "\n");
         }
-        text(buf, (orden.getMesa() != null ? "Mesa: " + orden.getMesa().getNumero()
-                : OrdenService.etiquetaTipoEntrega(orden.getTipoEntrega())) + "\n");
+        // Sin mesa (para llevar, a domicilio...), el tipo va con los datos de entrega, debajo del total.
+        if (orden.getMesa() != null) text(buf, "Mesa: " + orden.getMesa().getNumero() + "\n");
         if (cuenta.getComensal() != null) {
             String nombre = cuenta.getComensal().getNombre();
             text(buf, "Comensal " + cuenta.getComensal().getNumero() + (nombre != null && !nombre.isBlank() ? " (" + wrap(nombre) + ")" : "") + "\n");
@@ -300,6 +300,8 @@ public class EscPosTicketService {
             text(buf, padBetween("Cambio", money(cambioTotal)) + "\n");
         }
 
+        datosEntrega(buf, orden);
+
         text(buf, line());
         ctl(buf, 0x1B, 0x61, 0x01);
         // QR "califica tu visita" (solo cuentas de mesa con página web activa), impreso como
@@ -341,6 +343,37 @@ public class EscPosTicketService {
     }
 
     /** ¿El dato viene capturado? */
+    /**
+     * Orden sin mesa (para llevar, a domicilio...): debajo del total, el tipo en negritas, a quién
+     * se entrega y su teléfono; a domicilio, además la dirección: "Entregar en: calle y número" y
+     * en el renglón de abajo "Col. colonia, C.P. 00000". Solo lo que se haya capturado; lo que no
+     * quepa en un renglón sigue en el de abajo (no se corta).
+     */
+    private void datosEntrega(ByteArrayOutputStream buf, Orden orden) {
+        if (orden.getMesa() != null) return;
+        text(buf, line());
+        ctl(buf, 0x1B, 0x45, 0x01); // negritas ON
+        text(buf, OrdenService.etiquetaTipoEntrega(orden.getTipoEntrega()) + "\n");
+        ctl(buf, 0x1B, 0x45, 0x00); // negritas OFF
+        if (tiene(orden.getClienteNombre())) renglones(buf, "Cliente: " + orden.getClienteNombre().trim());
+        if (tiene(orden.getClienteTelefono())) renglones(buf, "Tel. " + orden.getClienteTelefono().trim());
+        if (!"DOMICILIO".equals(orden.getTipoEntrega())) return;
+        if (tiene(orden.getCalle())) {
+            renglones(buf, "Entregar en: " + orden.getCalle().trim());
+            java.util.List<String> resto = new java.util.ArrayList<>();
+            if (tiene(orden.getColonia())) {
+                String col = orden.getColonia().trim();
+                // "Col." solo si no lo escribieron ya ("Col. Centro", "Colonia Centro"), como en util.Direccion.
+                resto.add(col.toLowerCase().startsWith("col") ? col : "Col. " + col);
+            }
+            if (tiene(orden.getCodigoPostal())) resto.add("C.P. " + orden.getCodigoPostal().trim());
+            renglones(buf, String.join(", ", resto));
+        } else if (tiene(orden.getDireccion())) {
+            // Pedidos viejos con la dirección en un solo texto.
+            renglones(buf, "Entregar en: " + orden.getDireccion().trim());
+        }
+    }
+
     private static boolean tiene(String s) {
         return s != null && !s.isBlank();
     }
