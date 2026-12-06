@@ -83,7 +83,7 @@ public class SecurityConfig {
                         // la necesita para que un token inválido/vencido dispare el 401 real de
                         // restAuthenticationEntryPoint (y con él, el refresh transparente del
                         // frontend) en vez de responder 200 con data null vía @AuthenticationPrincipal.
-                        .requestMatchers("/api/auth/change-password", "/api/auth/me").authenticated()
+                        .requestMatchers("/api/auth/change-password", "/api/auth/me", "/api/auth/accept-legal-terms").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/uploads/**").permitAll()
                         // Página web pública de cada tienda (menú, mesas, pedidos): sin sesión

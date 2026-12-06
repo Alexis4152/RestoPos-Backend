@@ -45,6 +45,9 @@ public final class ClienteRequests {
         @NotBlank(message = "La contraseña es obligatoria")
         @Size(min = 8, max = 72, message = "La contraseña debe tener entre 8 y 72 caracteres")
         private String password;
+
+        @AssertTrue(message = "Debes aceptar los Términos y condiciones y el Aviso de privacidad")
+        private boolean aceptaTerminos;
     }
 
     @Data

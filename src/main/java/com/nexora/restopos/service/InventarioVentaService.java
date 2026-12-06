@@ -66,7 +66,7 @@ public class InventarioVentaService {
         }
         p.setStock(antes - n);
         productRepository.save(p);
-        registrar(p, actor, MovementType.SALE, n, antes, "Venta · orden #" + linea.getOrden().getId(), ref(linea));
+        registrar(p, actor, MovementType.SALE, n, antes, "Venta · orden #" + linea.getOrden().numeroVisible(), ref(linea));
     }
 
     /**
@@ -84,7 +84,7 @@ public class InventarioVentaService {
         int antes = p.getStock();
         p.setStock(antes + n);
         productRepository.save(p);
-        registrar(p, actor, MovementType.IN, n, antes, motivo + " · orden #" + linea.getOrden().getId(), ref(linea));
+        registrar(p, actor, MovementType.IN, n, antes, motivo + " · orden #" + linea.getOrden().numeroVisible(), ref(linea));
     }
 
     private void registrar(Product p, User actor, MovementType tipo, int n, int antes, String motivo, String referencia) {

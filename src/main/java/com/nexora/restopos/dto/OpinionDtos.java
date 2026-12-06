@@ -75,7 +75,7 @@ public final class OpinionDtos {
     /** Fila de la pantalla "Opiniones" del personal (mesa o pedido web). */
     public record OpinionStaff(String tipo, Long ordenId, LocalDateTime fecha, String lugar, String mesero,
                                Integer estrellas, Integer meseroEstrellas, String comentario,
-                               List<PlatilloVoto> platillos, String cliente, String reporte) {}
+                               List<PlatilloVoto> platillos, String cliente, String reporte, Long ordenNumero) {}
 
     public record MeseroResumen(String mesero, double promedio, long opiniones) {}
 

@@ -48,6 +48,7 @@ public class AuthService {
     private final EmailService emailService;
     private final MailConfigService mailConfigService;
     private final AuditoriaService auditoriaService;
+    private final MaintenanceWindowService maintenanceWindowService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Value("${app.jwt.refresh-expiration}")
@@ -91,6 +92,8 @@ public class AuthService {
         );
         User user = (User) auth.getPrincipal();
         verificarTiendaActiva(user);
+        // Ventana de mantenimiento en curso: solo entra el SUPER_ADMIN.
+        maintenanceWindowService.assertCanOperate(user);
         String accessToken = jwtTokenProvider.generateAccessToken(user);
         String refreshToken = issueRefreshToken(user);
         LoginResponse body = LoginResponse.builder()
@@ -103,6 +106,7 @@ public class AuthService {
                 .actionGrants(new java.util.ArrayList<>(user.getRole().getActionGrants()))
                 .tienda(user.getTienda())
                 .mustChangePassword(Boolean.TRUE.equals(user.getMustChangePassword()))
+                .mustAcceptLegalTerms(user.getTermsAcceptedAt() == null || user.getPrivacyNoticeAcceptedAt() == null)
                 .webSlug(user.getTienda() == null ? null : tiendaInfoRepository.findByTiendaId(user.getTienda().getId())
                         .filter(i -> Boolean.TRUE.equals(i.getWebEnabled()))
                         .map(com.nexora.restopos.model.TiendaInfo::getPublicSlug)
@@ -132,6 +136,7 @@ public class AuthService {
             throw new InvalidRefreshTokenException("Sesión expirada, vuelve a iniciar sesión");
         }
         verificarTiendaActiva(refreshToken.getUser());
+        maintenanceWindowService.assertCanOperate(refreshToken.getUser());
         return jwtTokenProvider.generateAccessToken(refreshToken.getUser());
     }
 
@@ -207,6 +212,15 @@ public class AuthService {
      * @param newPassword nueva contraseña elegida
      * @throws IllegalArgumentException si la contraseña actual no coincide
      */
+    /** Registra que el usuario aceptó los Términos y confirmó haber leído el Aviso de privacidad. */
+    @Transactional
+    public void acceptLegalTerms(User actor) {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        actor.setTermsAcceptedAt(now);
+        actor.setPrivacyNoticeAcceptedAt(now);
+        userRepository.save(actor);
+    }
+
     @Transactional
     public void changePassword(User actor, String currentPassword, String newPassword) {
         if (!passwordEncoder.matches(currentPassword, actor.getPassword())) {

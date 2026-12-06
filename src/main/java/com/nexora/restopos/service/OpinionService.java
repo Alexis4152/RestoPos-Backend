@@ -293,14 +293,14 @@ public class OpinionService {
                     op.getMesero() != null ? op.getMesero().getName() : null,
                     op.getEstrellas(), op.getMeseroEstrellas(), op.getComentario(),
                     op.getPlatillos().stream().map(p -> new OpinionDtos.PlatilloVoto(p.getProductoNombre(), p.getMeGusta())).toList(),
-                    op.getCliente() != null ? op.getCliente().getNombre() : null, null));
+                    op.getCliente() != null ? op.getCliente().getNombre() : null, null, op.getOrden().numeroVisible()));
         }
         for (Orden o : ordenRepository.findConResenaEntre(tiendaId, ini, fin)) {
             filas.add(new OpinionDtos.OpinionStaff("WEB", o.getId(), o.getResenaAt(),
                     "DOMICILIO".equals(o.getTipoEntrega()) ? "Web · domicilio" : "Web · para recoger",
                     o.getMesero() != null ? o.getMesero().getName() : null,
                     o.getResenaEstrellas(), null, o.getResenaComentario(), List.of(),
-                    o.getClienteNombre(), o.getReporteTipo()));
+                    o.getClienteNombre(), o.getReporteTipo(), o.numeroVisible()));
         }
         if (estrellas != null) filas.removeIf(f -> !estrellas.equals(f.estrellas()));
         filas.sort(Comparator.comparing(OpinionDtos.OpinionStaff::fecha, Comparator.nullsLast(Comparator.reverseOrder())));

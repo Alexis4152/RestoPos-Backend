@@ -39,7 +39,9 @@ public record PublicPedidoStatus(
         // Efectivo: con cuánto dijo que paga (para mostrarle su cambio). null = no lo indicó.
         BigDecimal pagaCon,
         // A domicilio: el repartidor lo soltó y nadie lo ha vuelto a tomar ("buscando otro repartidor").
-        boolean buscandoRepartidor
+        boolean buscandoRepartidor,
+        // Número del pedido en su tienda (el que se le muestra al cliente); id sigue siendo la llave.
+        Long numero
 ) {
     public record Linea(Long id, String nombre, BigDecimal cantidad, BigDecimal subtotal, List<String> modificadores) {}
 }

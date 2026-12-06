@@ -61,7 +61,7 @@ public class ComandaTicketService {
             text(buf, "*** REIMPRESION ***\n");
             ctl(buf, 0x1B, 0x45, 0x00);
         }
-        text(buf, "Orden #" + orden.getId() + "\n");
+        text(buf, "Orden #" + orden.numeroVisible() + "\n");
         ctl(buf, 0x1B, 0x61, 0x00);           // izquierda
         String hora = comanda.getCreatedAt() != null ? HORA.format(comanda.getCreatedAt()) : "";
         text(buf, padBetween(wrap(comanda.getEnviadaPor() != null ? comanda.getEnviadaPor() : ""), hora) + "\n");
@@ -101,7 +101,7 @@ public class ComandaTicketService {
         ctl(buf, 0x1B, 0x45, 0x01);
         text(buf, "*** FIN DE TICKET ***\n");
         ctl(buf, 0x1B, 0x45, 0x00);
-        text(buf, "Orden #" + orden.getId() + "\n");
+        text(buf, "Orden #" + orden.numeroVisible() + "\n");
         ctl(buf, 0x1B, 0x61, 0x00);           // izquierda
         text(buf, "\n\n\n\n");
         ctl(buf, 0x1D, 0x56, 0x01);           // GS V 1 : corte parcial (si la impresora tiene cuchilla)

@@ -27,6 +27,8 @@ import java.util.List;
 @Data @Builder @NoArgsConstructor @AllArgsConstructor
 public class VentaResumen {
     private Long ordenId;
+    /** Número de la orden en su tienda (#418), el que se muestra. */
+    private Long ordenNumero;
     private Mesa mesa;
     private User mesero;
     /** Fecha/hora de la actividad más reciente entre las cuentas de la orden. */

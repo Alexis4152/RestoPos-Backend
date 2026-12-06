@@ -12,4 +12,7 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
     boolean existsByTiendaIdAndEmailIgnoreCase(Long tiendaId, String email);
 
     java.util.List<Cliente> findAllByTiendaIdAndIsActiveTrue(Long tiendaId);
+
+    /** Las cuentas de cliente con ese correo en todos los restaurantes (solicitudes ARCO). */
+    java.util.List<Cliente> findByEmailIgnoreCase(String email);
 }

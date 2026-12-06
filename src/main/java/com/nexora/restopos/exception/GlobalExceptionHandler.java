@@ -85,6 +85,19 @@ public class GlobalExceptionHandler {
     }
 
     /** Usuario de una tienda desactivada: el frontend cierra la sesión y muestra el mensaje. */
+    /** Ventana de mantenimiento en curso: el frontend ve {@code data.maintenance} y manda al login (pantalla de mantenimiento). */
+    @ExceptionHandler(MaintenanceModeException.class)
+    public ResponseEntity<Map<String, Object>> handleMaintenance(MaintenanceModeException ex) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("maintenance", true);
+        data.put("endAt", ex.getEndAt());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("success", false);
+        body.put("message", ex.getMessage());
+        body.put("data", data);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body);
+    }
+
     @ExceptionHandler(TiendaInactivaException.class)
     public ResponseEntity<java.util.Map<String, Object>> handleTiendaInactiva(TiendaInactivaException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(java.util.Map.of(

@@ -197,7 +197,7 @@ public class ReportCatalogService {
                 + " AND (CAST(:method AS varchar) IS NULL OR EXISTS (SELECT 1 FROM pagos px WHERE px.cuenta_id = c.id "
                 + "AND px.cancelado = false AND px.metodo = :method))";
 
-        List<Map<String, Object>> rows = jdbc.query("SELECT c.id, c.ticket_folio, c.closed_at, o.id AS orden, " + SERVICIO_SQL
+        List<Map<String, Object>> rows = jdbc.query("SELECT c.id, c.ticket_folio, c.closed_at, COALESCE(o.numero, o.id) AS orden, " + SERVICIO_SQL
                 + " AS svc, o.origen, m.numero AS mesa, u.name AS mesero, c.total, c.propina, c.total_devuelto, "
                 + "(SELECT string_agg(DISTINCT px.metodo, ',') FROM pagos px WHERE px.cuenta_id = c.id AND px.cancelado = false) AS metodos"
                 + where.replaceFirst(" WHERE ", " LEFT JOIN mesas m ON m.id = o.mesa_id LEFT JOIN users u ON u.id = o.mesero_id WHERE ")
@@ -390,12 +390,12 @@ public class ReportCatalogService {
 
     private Report cancelaciones(Ctx c) {
         String where = " FROM ordenes o WHERE o.estado = 'CANCELADA' AND o.cancelled_at >= :start AND o.cancelled_at < :end" + TIENDA;
-        List<Map<String, Object>> rows = jdbc.query("SELECT o.id, o.cancelled_at, " + SERVICIO_SQL + " AS svc, o.origen, m.numero AS mesa, "
+        List<Map<String, Object>> rows = jdbc.query("SELECT o.id, COALESCE(o.numero, o.id) AS num, o.cancelled_at, " + SERVICIO_SQL + " AS svc, o.origen, m.numero AS mesa, "
                 + "u.name AS mesero, cu.name AS cancelo, o.motivo_cancelacion, o.total"
                 + where.replaceFirst(" WHERE ", " LEFT JOIN mesas m ON m.id = o.mesa_id LEFT JOIN users u ON u.id = o.mesero_id "
                 + "LEFT JOIN users cu ON cu.id = o.cancelled_by_user_id WHERE ")
                 + " ORDER BY o.cancelled_at DESC LIMIT :limit", c.params(), (rs, i) -> row(
-                "orden", rs.getLong("id"),
+                "orden", rs.getLong("num"),
                 "fecha", iso(rs, "cancelled_at"),
                 "servicio", servicio(rs),
                 "mesero", dash(rs.getString("mesero")),

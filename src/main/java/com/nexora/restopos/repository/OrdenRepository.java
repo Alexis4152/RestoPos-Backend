@@ -186,4 +186,14 @@ public interface OrdenRepository extends JpaRepository<Orden, Long> {
     @Query("SELECT o FROM Orden o WHERE (:tiendaId IS NULL OR o.tienda.id = :tiendaId) AND o.enCaminoAt >= :desde " +
            "ORDER BY o.enCaminoAt DESC")
     List<Orden> findEnCaminoDesde(@Param("tiendaId") Long tiendaId, @Param("desde") java.time.LocalDateTime desde);
+
+    // Solicitudes ARCO (Acceso): cuántos pedidos tiene cada titular.
+    long countByClienteId(Long clienteId);
+
+    long countByClienteDirectorioId(Long clienteDirectorioId);
+
+    /** Desliga los pedidos de una ficha del directorio antes de borrarla (ARCO Cancelación); el pedido conserva nombre y teléfono. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE Orden o SET o.clienteDirectorio = null WHERE o.clienteDirectorio.id = :id")
+    int desligarDirectorio(@Param("id") Long id);
 }

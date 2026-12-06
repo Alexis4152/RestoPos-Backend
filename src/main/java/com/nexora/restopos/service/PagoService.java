@@ -268,7 +268,8 @@ public class PagoService {
             Orden o = p.getCuenta().getOrden();
             return new TransferenciaPorVerificar(p.getId(), o.getId(), p.getCuenta().getTicketFolio(), p.getMonto(),
                     p.getReferencia(), p.getVerificacion(), o.getClienteNombre(),
-                    p.getUsuario() != null ? p.getUsuario().getName() : null, o.getComprobantePath() != null, p.getCreatedAt());
+                    p.getUsuario() != null ? p.getUsuario().getName() : null, o.getComprobantePath() != null, p.getCreatedAt(),
+                    o.numeroVisible());
         }).toList();
     }
 

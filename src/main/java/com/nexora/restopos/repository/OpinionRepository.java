@@ -19,4 +19,7 @@ public interface OpinionRepository extends JpaRepository<Opinion, Long> {
     @Query("SELECT o FROM Opinion o WHERE (:tiendaId IS NULL OR o.tienda.id = :tiendaId) " +
            "AND o.createdAt BETWEEN :desde AND :hasta ORDER BY o.createdAt DESC")
     List<Opinion> buscar(@Param("tiendaId") Long tiendaId, @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+
+    // Solicitudes ARCO (Acceso).
+    long countByClienteId(Long clienteId);
 }

@@ -140,6 +140,14 @@ public class AuthController {
      * @param req contraseña actual y la nueva elegida
      * @param actor usuario autenticado, inyectado a partir del JWT
      */
+    /** Acepta los Términos y el Aviso de privacidad (pantalla obligatoria al entrar, ver LoginResponse#mustAcceptLegalTerms). */
+    @PostMapping("/accept-legal-terms")
+    public ResponseEntity<ApiResponse<Void>> acceptLegalTerms(@Valid @RequestBody com.nexora.restopos.dto.ArcoDtos.AcceptLegalTerms req,
+                                                              @AuthenticationPrincipal User actor) {
+        authService.acceptLegalTerms(actor);
+        return ResponseEntity.ok(ApiResponse.ok(null, "Gracias, quedó registrada tu aceptación"));
+    }
+
     @PostMapping("/change-password")
     public ResponseEntity<ApiResponse<Void>> changePassword(@Valid @RequestBody ChangePasswordRequest req,
                                                               @AuthenticationPrincipal User actor) {

@@ -202,6 +202,16 @@ public class Orden {
     @Column(name = "costo_envio_id")
     private Long costoEnvioId;
 
+    // Número de la orden dentro de su tienda (#418), consecutivo por tienda (ver FolioService). Las
+    // órdenes de antes no lo tienen: se muestran con su id, que era su número.
+    @Column(name = "numero")
+    private Long numero;
+
+    /** El número que ve la gente: el de la tienda o, en órdenes de antes, el id. */
+    public Long numeroVisible() {
+        return numero != null ? numero : id;
+    }
+
     @Column(nullable = false, precision = 12, scale = 2)
     @Builder.Default
     private BigDecimal subtotal = BigDecimal.ZERO;

@@ -104,4 +104,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Meseros activos de una tienda (para asignarles una orden que abrió alguien más). */
     @Query("SELECT u FROM User u WHERE u.tienda.id = :tiendaId AND u.isActive = true AND u.role.name = 'MESERO' ORDER BY u.name ASC")
     List<User> findMeserosActivos(@Param("tiendaId") Long tiendaId);
+
+    /** SUPER_ADMIN activos: a ellos les llegan los avisos de las solicitudes ARCO. */
+    @Query("SELECT u FROM User u WHERE u.role.name = 'SUPER_ADMIN' AND u.isActive = true")
+    List<User> findActiveSuperAdmins();
+
+    Optional<User> findFirstByEmailIgnoreCase(String email);
 }

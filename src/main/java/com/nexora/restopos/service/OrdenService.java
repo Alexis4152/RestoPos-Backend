@@ -70,6 +70,7 @@ public class OrdenService {
     private final InventarioVentaService inventarioVentaService;
     private final com.nexora.restopos.repository.EntregaEventoRepository entregaEventoRepository;
     private final CostoEnvioService costoEnvioService;
+    private final FolioService folioService;
 
     public Page<Orden> findAll(LocalDateTime from, LocalDateTime to, OrdenEstado estado, Pageable pageable, User actor) {
         LocalDateTime effFrom = from != null ? from : MIN_DATE;
@@ -273,6 +274,7 @@ public class OrdenService {
         orden.setTrackingToken(nuevoTrackingToken());
         orden.setIdempotencyKey(idempotencyKey != null && !idempotencyKey.isBlank() ? idempotencyKey : null);
         orden.setCliente(cliente);
+        orden.setNumero(folioService.siguienteNumeroOrden(tienda));
         orden.setEstado(OrdenEstado.ABIERTA);
         Orden saved = ordenRepository.save(orden);
 
@@ -330,6 +332,7 @@ public class OrdenService {
             orden.setTipoEntrega("RESERVACION");
             orden.setTrackingToken(nuevoTrackingToken());
             orden.setEstado(OrdenEstado.ABIERTA);
+            orden.setNumero(folioService.siguienteNumeroOrden(r.getTienda()));
             orden = ordenRepository.save(orden);
             Comensal comensal = new Comensal();
             comensal.setOrden(orden);
@@ -646,7 +649,8 @@ public class OrdenService {
                 costoEnvio(orden), orden.getComprobantePath() != null, orden.getTransferenciaIncluyeEnvio(), orden.getPagaCon(),
                 // Lo soltó un repartidor y nadie lo ha retomado: el cliente ve "buscando otro repartidor".
                 domicilio && orden.getRepartidor() == null && !"ENTREGADO".equals(estado) && !"RECHAZADO".equals(estado)
-                        && orden.getId() != null && entregaEventoRepository.existsByOrdenIdAndTipo(orden.getId(), "SOLTADO"));
+                        && orden.getId() != null && entregaEventoRepository.existsByOrdenIdAndTipo(orden.getId(), "SOLTADO"),
+                orden.numeroVisible());
     }
 
     /** Suma de los cargos de envío (no cancelados) del pedido; cero si no tiene. */
@@ -971,6 +975,7 @@ public class OrdenService {
         // Sin seguimiento del repartidor en esta tienda: se cobra y entrega como para llevar.
         orden.setSinSeguimiento(domicilio && tiendaOrden != null && Boolean.FALSE.equals(tiendaOrden.getSeguimientoRepartidor()));
         orden.setEstado(OrdenEstado.ABIERTA);
+        orden.setNumero(folioService.siguienteNumeroOrden(tiendaOrden));
         Orden saved = ordenRepository.save(orden);
 
         // El envío entra como una línea más (cargoExtra): así se cobra en la cuenta y sale en el
@@ -1334,7 +1339,7 @@ public class OrdenService {
                 req.getMotivo() != null && !req.getMotivo().isBlank() ? req.getMotivo().trim() : null);
         if (cambiaPrecio) {
             auditoriaService.log(actor, "PRECIO_ITEM_ORDEN", "OrdenDetalle", saved.getId(), precioAnterior, saved.getPrecioUnitario(),
-                    "Orden #" + orden.getId() + " · " + saved.getProductoNombre());
+                    "Orden #" + orden.numeroVisible() + " · " + saved.getProductoNombre());
         }
         return saved;
     }
@@ -1472,7 +1477,8 @@ public class OrdenService {
                 "enCamino", ordenRepository.findEnCaminoDesde(scope, ahora.minusHours(3)),
                 "soltados", entregaEventoRepository.findSoltadosDesde(scope, ahora.minusHours(3)).stream()
                         .map(e -> new com.nexora.restopos.dto.AvisoSoltado(e.getOrdenId(),
-                                e.getRepartidor() != null ? e.getRepartidor().getName() : null, e.getDetalle(), e.getCreatedAt()))
+                                e.getRepartidor() != null ? e.getRepartidor().getName() : null, e.getDetalle(), e.getCreatedAt(),
+                                ordenRepository.findById(e.getOrdenId()).map(Orden::numeroVisible).orElse(e.getOrdenId())))
                         .toList(),
                 "cuentasPorCobrar", cuentasPorCobrar(actor, scope, ahora.minusHours(12)));
     }
@@ -1881,7 +1887,7 @@ public class OrdenService {
         Orden saved = ordenRepository.save(principal);
 
         vacia.setEstado(OrdenEstado.CANCELADA);
-        vacia.setMotivoCancelacion("Unida a la mesa " + principal.getMesa().getNumero() + " (orden #" + principal.getId() + ")");
+        vacia.setMotivoCancelacion("Unida a la mesa " + principal.getMesa().getNumero() + " (orden #" + principal.numeroVisible() + ")");
         vacia.setCancelledAt(LocalDateTime.now());
         vacia.setCancelledBy(actor);
         vacia.setClosedAt(LocalDateTime.now());

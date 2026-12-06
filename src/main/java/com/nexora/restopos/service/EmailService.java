@@ -1,5 +1,6 @@
 package com.nexora.restopos.service;
 
+import com.nexora.restopos.model.ArcoRequest;
 import com.nexora.restopos.model.Cuenta;
 import com.nexora.restopos.model.MailConfig;
 import com.nexora.restopos.model.Tienda;
@@ -285,6 +286,106 @@ public class EmailService {
                     resetLink + "\n\n" +
                     "Si tú no pediste esto, puedes ignorar este correo — tu contraseña sigue siendo la misma."
             );
+        });
+    }
+
+    // ── Solicitudes de derechos ARCO (ver ArcoRequestService) ─────────────────────────────
+
+    /** Aviso a un SUPER_ADMIN de una solicitud ARCO nueva (ya recibida formalmente). */
+    @Async
+    public void sendArcoRequestEmail(ArcoRequest request, String adminLink, String toEmail) {
+        send("aviso de solicitud ARCO " + request.getId(), toEmail, SYSTEM_SENDER_NAME, false, helper -> {
+            helper.setSubject("Nueva solicitud ARCO (" + request.getType().label() + ")");
+            StringBuilder body = new StringBuilder("Llegó una nueva solicitud de derechos ARCO:\n\n");
+            body.append("Tipo: ").append(request.getType().label()).append("\n");
+            body.append("Nombre: ").append(request.getRequesterName()).append("\n");
+            if (request.getRequesterEmail() != null) body.append("Correo: ").append(request.getRequesterEmail()).append("\n");
+            if (request.getRequesterPhone() != null) body.append("Teléfono: ").append(request.getRequesterPhone()).append("\n");
+            body.append("\nDetalle:\n").append(request.getDetails() != null ? request.getDetails() : "(sin detalle adicional)");
+            if (request.getDueDate() != null) body.append("\n\nPlazo legal de respuesta: ").append(request.getDueDate());
+            body.append("\n\nAtiéndela aquí:\n").append(adminLink);
+            helper.setText(body.toString());
+        });
+    }
+
+    /** Pide al titular confirmar su correo (formulario público) para que empiece a correr el plazo. */
+    @Async
+    public void sendArcoConfirmEmail(ArcoRequest request, String trackingUrl, String toEmail) {
+        send("confirmación de solicitud ARCO " + request.getId(), toEmail, SYSTEM_SENDER_NAME, false, helper -> {
+            helper.setSubject("Confirma tu solicitud de derechos ARCO");
+            helper.setText(
+                    "Hola " + request.getRequesterName() + ",\n\n" +
+                    "Recibimos tu solicitud de " + request.getType().label() + " sobre tus datos personales. Para que " +
+                    "empiece a correr el plazo legal de respuesta, confirma que este es tu correo entrando a este enlace " +
+                    "(ahí mismo podrás darle seguimiento):\n\n" + trackingUrl + "\n\n" +
+                    "Si no la confirmas en 3 días se descarta. Si tú no la pediste, ignora este correo.");
+        });
+    }
+
+    /** Avisa al titular que se necesita más información para resolver su solicitud. */
+    @Async
+    public void sendArcoInfoRequestedEmail(ArcoRequest request, String trackingUrl, String toEmail) {
+        if (toEmail == null || toEmail.isBlank()) return;
+        send("solicitud de información de la ARCO " + request.getId(), toEmail, SYSTEM_SENDER_NAME, false, helper -> {
+            helper.setSubject("Necesitamos más información — tu solicitud ARCO #" + request.getId());
+            StringBuilder body = new StringBuilder();
+            body.append("Hola ").append(request.getRequesterName()).append(",\n\n");
+            body.append("Para resolver tu solicitud de ").append(request.getType().label()).append(" necesitamos lo siguiente:\n\n");
+            body.append(request.getInfoRequest()).append("\n\n");
+            if (request.getInfoDue() != null) {
+                body.append("Respóndenos antes del ").append(request.getInfoDue())
+                        .append("; si no, la solicitud se cerrará por falta de información.\n\n");
+            }
+            body.append(trackingUrl != null ? "Responde aquí:\n" + trackingUrl
+                    : "Responde desde tu cuenta, en \"Mis solicitudes ARCO\".");
+            helper.setText(body.toString());
+        });
+    }
+
+    /** Avisa al titular que su solicitud ya tiene respuesta, con la constancia en PDF. */
+    @Async
+    public void sendArcoRespondedEmail(ArcoRequest request, byte[] constanciaPdf) {
+        String toEmail = request.getRequesterEmail();
+        if (toEmail == null || toEmail.isBlank()) return;
+        send("respuesta de la ARCO " + request.getId(), toEmail, SYSTEM_SENDER_NAME, true, helper -> {
+            helper.setSubject("Tu solicitud ARCO #" + request.getId() + " fue respondida");
+            StringBuilder body = new StringBuilder();
+            body.append("Hola ").append(request.getRequesterName()).append(",\n\n");
+            body.append("Ya respondimos tu solicitud de ").append(request.getType().label()).append(":\n\n");
+            body.append(request.getResolutionNotes()).append("\n\n");
+            if (request.getStatus() == com.nexora.restopos.model.ArcoRequestStatus.APPROVED) {
+                body.append("La vamos a llevar a cabo en los próximos días.\n\n");
+            }
+            body.append("Adjuntamos la constancia de esta respuesta.");
+            helper.setText(body.toString());
+            helper.addAttachment("constancia-arco-" + request.getId() + ".pdf", new ByteArrayResource(constanciaPdf));
+        });
+    }
+
+    /** Avisa al titular que su solicitud ya se llevó a cabo y quedó cerrada, con la constancia final. */
+    @Async
+    public void sendArcoCompletedEmail(ArcoRequest request, byte[] constanciaPdf) {
+        String toEmail = request.getRequesterEmail();
+        if (toEmail == null || toEmail.isBlank()) return;
+        send("conclusión de la ARCO " + request.getId(), toEmail, SYSTEM_SENDER_NAME, true, helper -> {
+            helper.setSubject("Tu solicitud ARCO #" + request.getId() + " fue completada");
+            helper.setText(
+                    "Hola " + request.getRequesterName() + ",\n\n" +
+                    "Tu solicitud de " + request.getType().label() + " ya se llevó a cabo y quedó cerrada.\n\n" +
+                    "Adjuntamos la constancia final.");
+            helper.addAttachment("constancia-arco-" + request.getId() + ".pdf", new ByteArrayResource(constanciaPdf));
+        });
+    }
+
+    /** Avisa a un SUPER_ADMIN que el titular ya respondió la información que se le pidió. */
+    @Async
+    public void sendArcoInfoAnsweredEmail(ArcoRequest request, String adminLink, String toEmail) {
+        send("aviso de respuesta de la ARCO " + request.getId(), toEmail, SYSTEM_SENDER_NAME, false, helper -> {
+            helper.setSubject("Respondieron información de la solicitud ARCO #" + request.getId());
+            helper.setText(
+                    request.getRequesterName() + " ya respondió lo que le pediste:\n\n" +
+                    request.getInfoResponse() + "\n\n" +
+                    "Atiéndela aquí:\n" + adminLink);
         });
     }
 }

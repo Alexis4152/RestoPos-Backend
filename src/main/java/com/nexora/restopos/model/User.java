@@ -74,6 +74,16 @@ public class User implements UserDetails {
     // propio supervisor da de alta una tienda nueva.
     private Integer maxTiendas;
 
+    // Cuándo aceptó los Términos y condiciones y confirmó haber leído el Aviso de privacidad. Si
+    // falta alguna, al entrar se le pide antes de dejarlo usar el sistema (ver
+    // AuthService#login/#acceptLegalTerms). Los usuarios de antes quedaron como ya aceptados
+    // (migration_arco_legal.sql), para que no les salga de la nada.
+    @Column(name = "terms_accepted_at")
+    private LocalDateTime termsAcceptedAt;
+
+    @Column(name = "privacy_notice_accepted_at")
+    private LocalDateTime privacyNoticeAcceptedAt;
+
     // LAZY (a diferencia del resto de relaciones de esta clase) porque User se referencia
     // a sí mismo aquí — en EAGER, Hibernate encadena el join User→createdBy→createdBy→...
     // sin límite y Postgres truena con "límite de profundidad de stack alcanzado".

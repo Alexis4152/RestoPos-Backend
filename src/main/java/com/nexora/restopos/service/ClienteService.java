@@ -65,6 +65,9 @@ public class ClienteService {
         c.setPasswordHash(passwordEncoder.encode(req.getPassword()));
         c.setIsActive(true);
         c.setEmailVerificado(false);
+        LocalDateTime ahora = LocalDateTime.now();
+        c.setTermsAcceptedAt(ahora);
+        c.setPrivacyNoticeAcceptedAt(ahora);
         Cliente saved = clienteRepository.save(c);
         enviarVerificacion(info, saved);
         return nuevaSesion(saved);

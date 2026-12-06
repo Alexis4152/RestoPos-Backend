@@ -66,6 +66,14 @@ public class Cliente {
     @Builder.Default
     private Boolean emailVerificado = false;
 
+    // Cuándo aceptó los Términos y el Aviso de privacidad al registrarse (casilla obligatoria).
+    // Las cuentas de antes quedaron con su fecha de registro (migration_arco_legal.sql).
+    @Column(name = "terms_accepted_at")
+    private LocalDateTime termsAcceptedAt;
+
+    @Column(name = "privacy_notice_accepted_at")
+    private LocalDateTime privacyNoticeAcceptedAt;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 

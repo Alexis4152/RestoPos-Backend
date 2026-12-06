@@ -31,6 +31,9 @@ public class LoginResponse {
     // temporal generada por el sistema — el frontend debe forzar la pantalla de "cambia tu
     // contraseña" (ver PrivateRoute) antes de dejarlo usar el resto de la app.
     private Boolean mustChangePassword;
+    // true si todavía no acepta los Términos y el Aviso de privacidad: el frontend lo manda a
+    // aceptarlos (ver POST /api/auth/accept-legal-terms) antes de dejarlo navegar.
+    private Boolean mustAcceptLegalTerms;
     // Link (slug) de la página web pública de su tienda si está activa, o null. El punto de
     // venta lo usa para mandar al repartidor a la página web, que es donde trabaja.
     private String webSlug;

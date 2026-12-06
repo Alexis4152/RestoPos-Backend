@@ -43,6 +43,7 @@ public class CuentaService {
     private final CuentaDetalleRepository cuentaDetalleRepository;
     private final OrdenDetalleRepository ordenDetalleRepository;
     private final OrdenService ordenService;
+    private final FolioService folioService;
     private final TenantScope tenantScope;
     private final AuditoriaService auditoriaService;
     private final jakarta.persistence.EntityManager entityManager;
@@ -159,6 +160,7 @@ public class CuentaService {
         LocalDateTime fecha = cuentas.stream().map(Cuenta::getCreatedAt).max(Comparator.naturalOrder()).orElse(orden.getOpenedAt());
         return VentaResumen.builder()
                 .ordenId(ordenId)
+                .ordenNumero(orden.numeroVisible())
                 .mesa(orden.getMesa())
                 .mesero(orden.getMesero())
                 .fecha(fecha)
@@ -334,7 +336,8 @@ public class CuentaService {
         cuenta.setTotal(total);
 
         Cuenta saved = cuentaRepository.save(cuenta);
-        saved.setTicketFolio("C-" + saved.getId());
+        // Folio consecutivo de la tienda (no el id general, que se mezclaba entre tiendas).
+        saved.setTicketFolio("C-" + (orden.getTienda() != null ? folioService.siguienteFolioCuenta(orden.getTienda()) : saved.getId()));
         saved = cuentaRepository.save(saved);
 
         ordenService.marcarPendienteDePago(orden);

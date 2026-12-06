@@ -54,4 +54,9 @@ public interface ReservacionRepository extends JpaRepository<Reservacion, Long> 
     @Query("SELECT r FROM Reservacion r WHERE (:tiendaId IS NULL OR r.tienda.id = :tiendaId) " +
            "AND r.ultimoCambio IS NOT NULL AND r.modificadaAt >= :desde ORDER BY r.modificadaAt DESC")
     List<Reservacion> cambiosDeClientes(@Param("tiendaId") Long tiendaId, @Param("desde") LocalDateTime desde);
+
+    // Solicitudes ARCO.
+    long countByClienteId(Long clienteId);
+
+    List<Reservacion> findByClienteIdOrEmailIgnoreCase(Long clienteId, String email);
 }

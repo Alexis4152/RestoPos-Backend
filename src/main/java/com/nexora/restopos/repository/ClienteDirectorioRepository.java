@@ -23,4 +23,7 @@ public interface ClienteDirectorioRepository extends JpaRepository<ClienteDirect
             "ORDER BY c.ultimoPedidoAt DESC NULLS LAST, c.id DESC")
     List<ClienteDirectorio> buscar(@Param("tiendaId") Long tiendaId, @Param("digitos") String digitos,
                                    @Param("nombre") String nombre, Pageable pageable);
+
+    /** Fichas con ese teléfono en todos los restaurantes (solicitudes ARCO). */
+    List<ClienteDirectorio> findByTelefonoClave(String telefonoClave);
 }
