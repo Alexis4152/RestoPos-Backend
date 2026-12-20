@@ -8,15 +8,16 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 /**
- * Configuración global del cierre automático de cortes de caja.
- * <p>
- * Es una tabla de configuración de fila única (no una entidad de negocio por tienda):
- * define a qué hora corre {@code CashCutAutoCloseJob} y si el cierre automático está
- * habilitado. Cuando el job cierra un {@link CashCut} por este medio, deja
- * {@code CashCut.closedBy} en null para indicar que lo cerró el sistema y no una persona.
+ * Horario global del cierre automático de cortes de caja, de cuando era uno solo para
+ * todas las tiendas. Hoy cada tienda tiene el suyo ({@link Tienda#getCashCloseTime()}); esta
+ * fila única (id=1) queda solo como:
+ * <ul>
+ *   <li>origen de la migración: al arrancar, {@code CashCutScheduleInitializer} copia esta
+ *   hora a las tiendas una sola vez ({@link #copiedToTiendasAt});</li>
+ *   <li>hora con la que nace una tienda nueva, si estaba habilitado
+ *   ({@code TiendaService#create}).</li>
+ * </ul>
  */
-// Fila única (id=1) con la hora en que el job de cierre automático corre para
-// TODAS las tiendas — es un horario global, no por tienda.
 @Entity
 @Table(name = "cash_cut_schedule")
 @Getter @Setter @Builder @NoArgsConstructor @AllArgsConstructor
@@ -25,18 +26,21 @@ public class CashCutSchedule {
     @Id
     private Long id;
 
-    /** Hora (0-23) en la que corre el cierre automático. */
+    /** Hora (0-23) del cierre automático. */
     @Column(nullable = false)
     private Integer closeHour;
 
-    /** Minuto (0-59) en la que corre el cierre automático. */
+    /** Minuto (0-59) del cierre automático. */
     @Column(nullable = false)
     private Integer closeMinute;
 
-    /** Si es {@code false}, {@code CashCutAutoCloseJob} no cierra ningún corte aunque llegue la hora configurada. */
+    /** Si es {@code false}, las tiendas no heredan esta hora (quedan sin cierre automático). */
     @Column(nullable = false)
     @Builder.Default
     private Boolean enabled = false;
+
+    /** Cuándo se copió esta hora a las tiendas (null = todavía no). Se hace una sola vez. */
+    private LocalDateTime copiedToTiendasAt;
 
     // LAZY: evita cargar en cadena el Role/Tienda de ese usuario (mismo motivo que en las demás entidades)
     @JsonIgnoreProperties({"role", "tienda", "createdBy", "updatedBy", "deletedBy"})
@@ -46,4 +50,9 @@ public class CashCutSchedule {
 
     @UpdateTimestamp
     private LocalDateTime updatedAt;
+
+    /** La hora como "HH:mm", el formato de {@link Tienda#getCashCloseTime()}. */
+    public String timeText() {
+        return String.format("%02d:%02d", closeHour, closeMinute);
+    }
 }

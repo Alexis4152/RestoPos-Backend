@@ -31,6 +31,7 @@ public class TiendaService {
     private final UserRepository userRepository;
     private final RoleService roleService;
     private final TenantScope tenantScope;
+    private final com.nexora.restopos.repository.CashCutScheduleRepository cashCutScheduleRepository;
     private final com.nexora.restopos.repository.MesaRepository mesaRepository;
     private final com.nexora.restopos.repository.OrdenRepository ordenRepository;
     private final com.nexora.restopos.repository.PagoRepository pagoRepository;
@@ -152,6 +153,12 @@ public class TiendaService {
         } else if (tenantScope.isSuperAdmin(actor) && req.getSupervisorId() != null) {
             t.setSupervisor(resolveSupervisor(req.getSupervisorId()));
         }
+        // Nace con la hora de cierre automático global, si estaba habilitada (como antes de
+        // que fuera por tienda); el SUPER_ADMIN la puede cambiar o quitar en "Cierre automático".
+        cashCutScheduleRepository.findById(1L).filter(s -> Boolean.TRUE.equals(s.getEnabled())).ifPresent(s -> {
+            t.setCashCloseTime(s.timeText());
+            t.setLastCashCloseAt(java.time.LocalDateTime.now());
+        });
         Tienda saved = tiendaRepository.save(t);
         roleService.seedDefaultRolesForTienda(saved);
         return saved;
@@ -281,5 +288,33 @@ public class TiendaService {
         t.setPrimaryColor(primaryColor);
         t.setUpdatedBy(actor);
         return tiendaRepository.save(t);
+    }
+
+    /**
+     * Cambia la hora del cierre automático de caja de una tienda (solo SUPER_ADMIN, lo
+     * valida el controller). {@code time} null o vacío = la tienda deja de tener cierre
+     * automático.
+     *
+     * <p>Al cambiarla, la tienda queda como "ya corrió ahora": el siguiente cierre es en la
+     * próxima vez que llegue la hora nueva, nunca en ese momento. Así poner una hora que ya
+     * pasó (p. ej. las 9:30 a las 10:00) no cierra de golpe los cortes de quien está cobrando.</p>
+     *
+     * @throws IllegalArgumentException si la hora no es "HH:mm" o la tienda no existe
+     */
+    @Transactional
+    public Tienda updateCashClose(Long id, String time, User actor) {
+        String value = time == null || time.isBlank() ? null : time.trim();
+        if (value != null && !CashCloseSchedule.isValidTime(value)) {
+            throw new IllegalArgumentException("La hora de cierre debe tener el formato HH:mm (00:00 a 23:59)");
+        }
+        Tienda tienda = tiendaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Tienda no encontrada: " + id));
+        if (!java.util.Objects.equals(tienda.getCashCloseTime(), value)) {
+            tienda.setCashCloseTime(value);
+            tienda.setLastCashCloseAt(java.time.LocalDateTime.now());
+            tienda.setUpdatedBy(actor);
+            tiendaRepository.save(tienda);
+        }
+        return tienda;
     }
 }

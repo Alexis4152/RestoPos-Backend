@@ -1,11 +1,14 @@
 package com.nexora.restopos.repository;
 
 import com.nexora.restopos.model.Tienda;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Repositorio de {@link Tienda}, la entidad raíz del aislamiento multi-tienda del sistema.
@@ -14,6 +17,11 @@ import java.util.List;
 public interface TiendaRepository extends JpaRepository<Tienda, Long> {
     /** Lista todas las tiendas registradas, ordenadas alfabéticamente. */
     List<Tienda> findAllByOrderByNameAsc();
+
+    /** La tienda con bloqueo de fila: el cierre automático la usa para no correr doble. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM Tienda t WHERE t.id = :id")
+    Optional<Tienda> findByIdForUpdate(@Param("id") Long id);
     /** Lista las tiendas a cargo de un SUPERVISOR específico, ordenadas alfabéticamente. */
     List<Tienda> findBySupervisorIdOrderByNameAsc(Long supervisorId);
     /** Cuántas tiendas ACTIVAS tiene a su cargo un SUPERVISOR (para el límite de su plan, ver {@code User#maxTiendas}). */

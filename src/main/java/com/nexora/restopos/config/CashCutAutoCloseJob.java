@@ -1,86 +1,78 @@
 package com.nexora.restopos.config;
 
 import com.nexora.restopos.model.CashCut;
-import com.nexora.restopos.model.CashCutSchedule;
 import com.nexora.restopos.model.CashCutStatus;
+import com.nexora.restopos.model.Tienda;
 import com.nexora.restopos.repository.CashCutRepository;
-import com.nexora.restopos.repository.CashCutScheduleRepository;
-import com.nexora.restopos.service.CashDayCloseService;
+import com.nexora.restopos.repository.TiendaRepository;
+import com.nexora.restopos.service.CashCloseSchedule;
 import com.nexora.restopos.service.CashCutService;
+import com.nexora.restopos.service.CashDayCloseService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Job programado que implementa el cierre automático de cortes de caja a la hora global
- * configurada en {@link CashCutSchedule}. Se ejecuta en todas las tiendas por igual: no hay
- * un horario por tienda, es una única hora para todo el sistema.
- *
- * <p>Al llegar la hora, cierra todos los cortes que sigan abiertos y manda el reporte de fin
- * de día de cada caja que no lo hizo con su botón "Corte de fin de día" (un correo por caja
- * con sus cortes sin reportar). Un traspaso ({@code CashCutService.close}) no manda correo; el
- * "Corte de fin de día" sí manda el de su caja, y esa caja ya no se vuelve a reportar aquí.
- * Los reportes se guardan y se reintentan si el correo falla (ver {@code CashDayReportService}).</p>
+ * Cierre automático de caja, con la hora de cada tienda ({@link Tienda#getCashCloseTime()};
+ * sin hora, la tienda no tiene cierre automático). Revisa cada minuto; al llegar la hora de
+ * una tienda:
+ * <ol>
+ *   <li>cierra sus cortes que sigan abiertos (sin conteo; {@code closedBy} queda en null
+ *   para indicar que lo cerró el sistema);</li>
+ *   <li>manda el reporte de fin de día de cada caja suya que no lo hizo con su botón
+ *   "Corte de fin de día" (un correo por caja) y vuelve a abrir sus cajas.</li>
+ * </ol>
+ * Corre una vez por cada ocurrencia de la hora: la última ejecución se guarda en la tienda
+ * ({@link Tienda#getLastCashCloseAt()}), así que un reinicio no lo repite. Si el servidor
+ * estaba apagado a esa hora, corre al volver dentro de
+ * {@link CashCloseSchedule#CATCH_UP_WINDOW}; ver {@link CashCloseSchedule#isDue}.
  */
-// Revisa cada minuto si ya es la hora configurada en cash_cut_schedule (global para todo el
-// sistema) y, de ser así, corre el fin de día descrito arriba.
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class CashCutAutoCloseJob {
 
-    private final CashCutScheduleRepository scheduleRepository;
+    private final TiendaRepository tiendaRepository;
     private final CashCutRepository cashCutRepository;
     private final CashCutService cashCutService;
     private final CashDayCloseService dayCloseService;
 
-    // en memoria: si la app se reinicia justo en el minuto exacto, en el peor caso
-    // corre dos veces ese día — aceptable, cerrar un corte ya cerrado simplemente no hace nada.
-    private LocalDate lastRunDate;
-
-    /**
-     * Punto de entrada del job, invocado cada 60 segundos por el scheduler de Spring
-     * ({@code fixedRate = 60_000}). Sale de inmediato si el horario está deshabilitado, si
-     * la hora/minuto actuales no coinciden con {@link CashCutSchedule#getCloseHour()} /
-     * {@link CashCutSchedule#getCloseMinute()}, o si ya se ejecutó hoy (guard en memoria
-     * {@link #lastRunDate}). Cuando sí corresponde ejecutar, cierra todos los cortes abiertos
-     * y envía el reporte diario consolidado por tienda.
-     */
     @Scheduled(fixedRate = 60_000)
     public void checkAndRun() {
-        CashCutSchedule schedule = scheduleRepository.findById(1L).orElse(null);
-        if (schedule == null || !Boolean.TRUE.equals(schedule.getEnabled())) return;
-
         LocalDateTime now = LocalDateTime.now();
-        if (now.getHour() != schedule.getCloseHour() || now.getMinute() != schedule.getCloseMinute()) return;
-        if (now.toLocalDate().equals(lastRunDate)) return;
-        lastRunDate = now.toLocalDate();
-
-        closeAllOpenCuts();
-        // Reporta las cajas con cortes sin reportar (las que no hicieron su corte de fin de
-        // día) y los cortes sin caja, y vuelve a abrir todas las cajas para el día siguiente.
-        try {
-            dayCloseService.runScheduledDayEnd();
-        } catch (RuntimeException e) {
-            log.error("Falló el fin de día programado: {}", e.getMessage());
+        for (Tienda tienda : tiendaRepository.findAllByOrderByNameAsc()) {
+            // Revisión rápida sin bloquear; claimScheduledRun lo vuelve a revisar con la tienda bloqueada.
+            if (!Boolean.TRUE.equals(tienda.getIsActive())
+                    || !CashCloseSchedule.isDue(tienda.getCashCloseTime(), tienda.getLastCashCloseAt(), now)) continue;
+            try {
+                runFor(tienda, now);
+            } catch (RuntimeException e) {
+                log.error("Falló el cierre automático de la tienda {}: {}", tienda.getName(), e.getMessage());
+            }
         }
     }
 
-    /**
-     * Cierra, uno por uno, todos los {@link CashCut} que sigan en estado {@code OPEN} sin
-     * importar a qué tienda pertenezcan. Cada cierre se envuelve en su propio try/catch para
-     * que si uno falla no impida cerrar el resto de los cortes pendientes.
-     */
-    private void closeAllOpenCuts() {
-        List<CashCut> openCuts = cashCutRepository.findAllByStatus(CashCutStatus.OPEN);
-        if (openCuts.isEmpty()) return;
+    private void runFor(Tienda tienda, LocalDateTime now) {
+        if (!dayCloseService.claimScheduledRun(tienda.getId(), now)) return;
+        log.info("Cierre automático de la tienda {} (hora {})", tienda.getName(), tienda.getCashCloseTime());
+        closeOpenCuts(tienda);
+        // Reporta las cajas con cortes sin reportar (las que no hicieron su corte de fin de
+        // día) y los cortes sin caja, y vuelve a abrir las cajas de la tienda.
+        dayCloseService.runScheduledDayEnd(tienda.getId());
+    }
 
-        log.info("Cierre automático de cortes: {} corte(s) abierto(s) por cerrar", openCuts.size());
+    /**
+     * Cierra uno por uno los cortes abiertos de la tienda. Cada cierre va en su propia
+     * transacción: si uno falla, los demás se cierran igual.
+     */
+    private void closeOpenCuts(Tienda tienda) {
+        List<CashCut> openCuts = cashCutRepository.findAllByTiendaIdAndStatus(tienda.getId(), CashCutStatus.OPEN);
+        if (openCuts.isEmpty()) return;
+        log.info("Cierre automático de {}: {} corte(s) abierto(s) por cerrar", tienda.getName(), openCuts.size());
         for (CashCut cut : openCuts) {
             try {
                 cashCutService.autoClose(cut.getId());
@@ -89,5 +81,4 @@ public class CashCutAutoCloseJob {
             }
         }
     }
-
 }

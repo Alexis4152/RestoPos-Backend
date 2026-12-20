@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 
 /**
  * Reintenta cada 5 minutos los reportes de fin de día que no se pudieron enviar, hasta las
- * 5:00 a. m. siguientes a su creación (su {@code retryUntil}); pasada esa hora quedan como
+ * 8:00 a. m. siguientes a su creación, y al menos 3 horas (su {@code retryUntil}); pasada esa hora quedan como
  * {@link CashDayReportStatus#FAILED} para reenviarlos a mano desde el historial de cortes.
  * Ver {@link CashDayReportService}.
  */

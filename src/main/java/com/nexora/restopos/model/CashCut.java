@@ -27,7 +27,7 @@ import java.time.LocalDateTime;
  * siguiente turno ({@code handoverAmount}).
  * <p>
  * El cierre puede ser manual (el propio cajero), forzado por un administrador, o automático,
- * ejecutado por {@code CashCutAutoCloseJob} según el horario configurado en {@link CashCutSchedule}.
+ * ejecutado por {@code CashCutAutoCloseJob} a la hora de cierre de su tienda ({@code Tienda.cashCloseTime}).
  * Los cortes anteriores a las cajas tienen {@code cashRegister} en null.
  */
 @Entity

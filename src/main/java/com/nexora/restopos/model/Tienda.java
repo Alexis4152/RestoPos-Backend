@@ -143,6 +143,18 @@ public class Tienda {
     @Builder.Default
     private Boolean reportToSupervisor = true;
 
+    // Cierre automático de caja de esta tienda (ver CashCutAutoCloseJob): hora "HH:mm" a la
+    // que se cierran los cortes que sigan abiertos y sale el reporte de fin de día de las
+    // cajas que no lo hicieron. null = esta tienda no tiene cierre automático. Solo la
+    // cambia el SUPER_ADMIN (TiendaService#updateCashClose).
+    @Column(length = 5)
+    private String cashCloseTime;
+
+    // Cuándo corrió por última vez el cierre automático de esta tienda: así no se repite si
+    // el servidor se reinicia, y si se perdió la hora se pone al día dentro de la ventana
+    // (ver CashCloseSchedule).
+    private LocalDateTime lastCashCloseAt;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 

@@ -44,6 +44,9 @@ public interface CashCutRepository extends JpaRepository<CashCut, Long> {
     /** Lista todos los cortes en el estado dado, sin filtrar por tienda; usado por el job de cierre automático. */
     List<CashCut> findAllByStatus(CashCutStatus status);
 
+    /** Cortes de una tienda en el estado dado; usado por el cierre automático de esa tienda. */
+    List<CashCut> findAllByTiendaIdAndStatus(Long tiendaId, CashCutStatus status);
+
     // usado por el job de cierre automático para armar el reporte del día completo:
     // todos los cortes ya cerrados hoy, sin importar si se cerraron a mano antes o los cerró el job.
     /** Lista los cortes en el estado dado abiertos dentro del rango de fechas; usado por el job de cierre automático para armar el reporte diario. */

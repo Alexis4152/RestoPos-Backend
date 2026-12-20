@@ -52,7 +52,7 @@ public class CashDayReport {
 
     private LocalDateTime lastAttemptAt;
 
-    /** Hasta cuándo reintenta solo (las 5:00 a. m. siguientes a su creación). */
+    /** Hasta cuándo reintenta solo (las 8:00 a. m. siguientes a su creación, mínimo 3 horas). */
     private LocalDateTime retryUntil;
 
     private LocalDateTime sentAt;

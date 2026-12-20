@@ -31,8 +31,9 @@ import java.util.stream.Collectors;
  *   <li>{@link #create}: el fin de día (botón o job nocturno) guarda el reporte y liga sus
  *   cortes; justo después de confirmar la transacción se intenta el envío
  *   ({@link CashDayReportDispatcher}).</li>
- *   <li>Si falla, {@code CashDayReportRetryJob} reintenta cada 5 min hasta las 5:00 a. m.
- *   siguientes ({@link #retryUntilFor}); después queda {@link CashDayReportStatus#FAILED}.</li>
+ *   <li>Si falla, {@code CashDayReportRetryJob} reintenta cada 5 min hasta las 8:00 a. m.
+ *   siguientes, y al menos 3 horas ({@link #retryUntilFor}); después queda
+ *   {@link CashDayReportStatus#FAILED}.</li>
  *   <li>Desde el historial de cortes, el super admin o el supervisor descargan el Excel
  *   ({@link #excelFor}) y un admin puede reenviarlo a todos los destinatarios ({@link #resendFor}).</li>
  * </ol>
@@ -44,7 +45,10 @@ import java.util.stream.Collectors;
 public class CashDayReportService {
 
     /** Hora límite de los reintentos automáticos. */
-    static final LocalTime RETRY_LIMIT = LocalTime.of(5, 0);
+    static final LocalTime RETRY_LIMIT = LocalTime.of(8, 0);
+
+    /** Tiempo mínimo de reintentos, aunque la hora límite llegue antes. */
+    static final java.time.Duration RETRY_MIN = java.time.Duration.ofHours(3);
 
     private final CashDayReportRepository reportRepository;
     private final CashCutRepository cashCutRepository;
@@ -137,7 +141,7 @@ public class CashDayReportService {
             cuts = cashCutRepository.findByDayReportIdOrderByClosedAtAsc(report.getId());
             tienda = report.getTienda();
             register = report.getCashRegister();
-            day = report.getCreatedAt() != null ? report.getCreatedAt().toLocalDate() : LocalDate.now();
+            day = CashCloseSchedule.businessDay(report.getCreatedAt() != null ? report.getCreatedAt() : LocalDateTime.now());
         } else {
             cuts = legacyCuts(cut);
             tienda = cut.getTienda();
@@ -165,7 +169,7 @@ public class CashDayReportService {
 
             byte[] excel = excelService.build(tienda, cuts);
             String name = fileName(report.getCashRegister(), tienda,
-                    report.getCreatedAt() != null ? report.getCreatedAt().toLocalDate() : now.toLocalDate());
+                    CashCloseSchedule.businessDay(report.getCreatedAt() != null ? report.getCreatedAt() : now));
             String registerName = report.getCashRegister() != null ? report.getCashRegister().getName() : null;
             for (String email : recipients) {
                 if (already.contains(email)) continue;
@@ -227,10 +231,15 @@ public class CashDayReportService {
 
     // ── Utilidades ──────────────────────────────────────────────────────────────
 
-    /** Las 5:00 a. m. siguientes a {@code from}. */
+    /**
+     * Hasta cuándo se reintenta un reporte creado en {@code from}: las 8:00 a. m. siguientes,
+     * pero nunca menos de 3 horas (un fin de día hecho a las 7:00 a. m. no queda con una hora).
+     */
     static LocalDateTime retryUntilFor(LocalDateTime from) {
         LocalDateTime limit = from.toLocalDate().atTime(RETRY_LIMIT);
-        return limit.isAfter(from) ? limit : limit.plusDays(1);
+        if (!limit.isAfter(from)) limit = limit.plusDays(1);
+        LocalDateTime min = from.plus(RETRY_MIN);
+        return limit.isBefore(min) ? min : limit;
     }
 
     private static String fileName(CashRegister register, Tienda tienda, LocalDate day) {
