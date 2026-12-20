@@ -89,8 +89,33 @@ public class MaintenanceWindowService {
     }
 
     /**
-     * Cancela una ventana que todavía no empieza. Ya en curso no se cancela, solo se prolonga; si se
-     * terminó antes, se deja cerrar sola a su hora.
+     * Termina YA una ventana en curso (el mantenimiento acabó antes de lo previsto): su hora de fin
+     * pasa a ser este momento y el sistema se desbloquea para todos al instante (se invalida la
+     * caché). La ventana queda en el historial con su hora real de cierre.
+     *
+     * @throws IllegalArgumentException si la ventana no existe, todavía no empieza (esa se
+     *         cancela) o ya terminó
+     */
+    @Transactional
+    public MaintenanceDtos.View finishNow(Long id, User actor) {
+        MaintenanceWindow w = repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Ventana no encontrada: " + id));
+        LocalDateTime now = LocalDateTime.now();
+        if (w.getStartAt().isAfter(now)) {
+            throw new IllegalArgumentException("Esta ventana todavía no empieza; cancélala en lugar de terminarla");
+        }
+        if (!w.getEndAt().isAfter(now)) {
+            throw new IllegalArgumentException("Esta ventana ya terminó");
+        }
+        w.setEndAt(now);
+        w.setUpdatedBy(actor);
+        MaintenanceWindow saved = repository.save(w);
+        cacheEnMs = 0;
+        return toView(saved);
+    }
+
+    /**
+     * Cancela una ventana que todavía no empieza. Ya en curso no se cancela (se borraría del
+     * historial): se termina con {@link #finishNow}.
      */
     @Transactional
     public void cancel(Long id, User actor) {

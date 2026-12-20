@@ -10,7 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-/** Programar, prolongar y cancelar ventanas de mantenimiento: solo SUPER_ADMIN. */
+/** Programar, prolongar, terminar y cancelar ventanas de mantenimiento: solo SUPER_ADMIN. */
 @RestController
 @RequestMapping("/api/admin/maintenance-windows")
 @RequiredArgsConstructor
@@ -33,6 +33,11 @@ public class AdminMaintenanceWindowController {
     public ApiResponse<MaintenanceDtos.View> extend(@PathVariable Long id, @Valid @RequestBody MaintenanceDtos.Extend req,
                                                     @AuthenticationPrincipal User actor) {
         return ApiResponse.ok(maintenanceWindowService.extend(id, req, actor), "Ventana de mantenimiento prolongada");
+    }
+
+    @PutMapping("/{id}/finish")
+    public ApiResponse<MaintenanceDtos.View> finish(@PathVariable Long id, @AuthenticationPrincipal User actor) {
+        return ApiResponse.ok(maintenanceWindowService.finishNow(id, actor), "Mantenimiento terminado");
     }
 
     @DeleteMapping("/{id}")
