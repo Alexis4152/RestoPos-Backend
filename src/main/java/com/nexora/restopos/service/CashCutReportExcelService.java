@@ -22,7 +22,7 @@ import java.util.function.Function;
 
 /**
  * Genera el reporte Excel (.xlsx, vía Apache POI) del cierre de caja, consumido por
- * {@link CashCutReportNotifier} para adjuntarlo al correo que reciben los administradores.
+ * {@link CashDayReportService} para adjuntarlo al correo que reciben los administradores.
  * Mismo formato que DemoPV, adaptado a cobros de restaurante.
  *
  * <p>El libro tiene cuatro hojas:</p>

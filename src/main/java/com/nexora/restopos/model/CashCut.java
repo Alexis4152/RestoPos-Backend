@@ -261,6 +261,30 @@ public class CashCut {
         return previousCut != null && previousCut.getUser() != null ? previousCut.getUser().getName() : null;
     }
 
+    // ── Reporte de fin de día ──────────────────────────────────────────────────────
+    /**
+     * Reporte de fin de día (correo con Excel) en el que se envió este corte; null si todavía
+     * no entra en uno, o si es anterior a que se guardaran los reportes.
+     */
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "day_report_id")
+    private CashDayReport dayReport;
+
+    /**
+     * {@code true} si se puede descargar/reenviar el reporte de fin de día de este corte: ya
+     * tiene uno, o es un corte cerrado que ya pasó por un fin de día de su caja (anterior a
+     * que se guardaran los reportes; ver {@code CashDayReportService#legacyCuts}).
+     */
+    @JsonProperty("dayReportAvailable")
+    public boolean isDayReportAvailable() {
+        if (dayReport != null) return true;
+        if (status != CashCutStatus.CLOSED || closedAt == null) return false;
+        if (cashRegister == null) return true;
+        LocalDateTime lastClose = cashRegister.getLastDayCloseAt();
+        return lastClose != null && !closedAt.isAfter(lastClose);
+    }
+
     /** Notas libres capturadas por el cajero/ADMIN al abrir o cerrar el corte. */
     @Column(columnDefinition = "TEXT")
     private String notes;

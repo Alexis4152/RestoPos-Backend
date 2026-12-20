@@ -10,10 +10,13 @@ import com.nexora.restopos.dto.CashCutSummary;
 import com.nexora.restopos.dto.PageResponse;
 import com.nexora.restopos.model.CashCut;
 import com.nexora.restopos.model.CashCutStatus;
+import com.nexora.restopos.model.CashDayReport;
+import com.nexora.restopos.model.CashDayReportStatus;
 import com.nexora.restopos.model.CashMovement;
 import com.nexora.restopos.model.HandoverStatus;
 import com.nexora.restopos.model.User;
 import com.nexora.restopos.service.CashCutService;
+import com.nexora.restopos.service.CashDayReportService;
 import com.nexora.restopos.service.CashMovementService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +50,7 @@ public class CashCutController {
 
     private final CashCutService cashCutService;
     private final CashMovementService cashMovementService;
+    private final CashDayReportService dayReportService;
     private final com.nexora.restopos.service.AuditoriaService auditoriaService;
 
     // Columnas ordenables de la tabla (clave que manda el frontend -> propiedad JPQL);
@@ -239,6 +243,40 @@ public class CashCutController {
                                                           @Valid @RequestBody CashCutCloseRequest req,
                                                           @AuthenticationPrincipal User actor) {
         return ResponseEntity.ok(ApiResponse.ok(auditoriaService.registrar(actor, "CORTE_FIN_DE_DIA", "CashCut", cashCutService.endOfDay(id, req, actor), null, req), "Corte de fin de día realizado"));
+    }
+
+    /**
+     * Descarga el Excel del reporte de fin de día en el que va este corte (el mismo que se
+     * manda por correo). Para el historial de cortes.
+     */
+    @GetMapping("/{id}/day-report.xlsx")
+    // Sin ADMIN: el Excel trae los ingresos del día (dato sensible del dueño). El ADMIN sí
+    // puede reenviarlo (le llega a los destinatarios configurados, no a él).
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'SUPERVISOR')")
+    public ResponseEntity<byte[]> dayReportExcel(@PathVariable Long id, @AuthenticationPrincipal User actor) {
+        CashDayReportService.ExcelFile file = dayReportService.excelFor(cashCutService.findById(id, actor));
+        return ResponseEntity.ok()
+                .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                .header("Content-Disposition", "attachment; filename=\"" + file.fileName() + "\"")
+                .header("Access-Control-Expose-Headers", "Content-Disposition")
+                .body(file.content());
+    }
+
+    /**
+     * Reenvía por correo el reporte de fin de día en el que va este corte, a todos los
+     * destinatarios de la tienda (aunque ya se hubiera enviado). Responde con el estado en
+     * que quedó el reporte.
+     */
+    @PostMapping("/{id}/day-report/resend")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'SUPERVISOR')")
+    public ResponseEntity<ApiResponse<CashDayReport>> resendDayReport(@PathVariable Long id, @AuthenticationPrincipal User actor) {
+        CashDayReport report = auditoriaService.registrar(actor, "REENVIAR_FIN_DE_DIA", "CashDayReport",
+                dayReportService.resendFor(cashCutService.findById(id, actor)), null,
+                com.nexora.restopos.service.AuditoriaService.mapa("corte", id));
+        String msg = report.getStatus() == CashDayReportStatus.SENT
+                ? "Reporte de fin de día reenviado"
+                : "No se pudo enviar el reporte: " + report.getLastError();
+        return ResponseEntity.ok(ApiResponse.ok(report, msg));
     }
 
     /** Cierre forzado por un administrador, indicando cómo se contó el efectivo. */

@@ -51,9 +51,9 @@ import java.util.Optional;
  * cerrar se compara lo contado contra el efectivo esperado ({@link CashBalanceCalculator}) y
  * lo contado queda en la caja para el siguiente turno.</p>
  *
- * <p>El correo con el reporte de cierre NO se envía desde aquí: lo dispara el job una sola
- * vez al día por tienda, agrupando todos los cortes cerrados ese día (ver {@link
- * CashCutReportNotifier}).</p>
+ * <p>Un cierre normal (traspaso) no manda correo. El reporte de fin de día de la caja sale
+ * con su "Corte de fin de día" ({@link #endOfDay}) o con el job nocturno (ver {@link
+ * CashDayCloseService} y {@link CashDayReportService}).</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -70,7 +70,6 @@ public class CashCutService {
     private final com.nexora.restopos.repository.PagoRepository pagoRepository;
     private final ShortageRepository shortageRepository;
     private final CashDayCloseService dayCloseService;
-    private final CashCutReportNotifier reportNotifier;
     private final CashMovementService movementService;
     private final TenantScope tenantScope;
     private final EntityLocks entityLocks;
@@ -471,7 +470,8 @@ public class CashCutService {
         if (closed.getCashRegister() != null) {
             dayCloseService.finishDay(closed.getCashRegister().getId());
         } else {
-            reportNotifier.notify(List.of(closed)); // corte anterior a las cajas: solo su reporte
+            // corte anterior a las cajas: solo su reporte
+            dayCloseService.reportWithoutRegister(List.of(closed), com.nexora.restopos.model.CashDayReport.Trigger.MANUAL);
         }
         return closed;
     }

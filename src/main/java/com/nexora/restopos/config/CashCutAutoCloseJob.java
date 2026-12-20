@@ -21,17 +21,14 @@ import java.util.List;
  * configurada en {@link CashCutSchedule}. Se ejecuta en todas las tiendas por igual: no hay
  * un horario por tienda, es una única hora para todo el sistema.
  *
- * <p>Diseño explícito del cliente: en lugar de mandar un correo por cada corte que se cierra,
- * este job cierra primero todos los cortes abiertos del día y después manda un único reporte
- * por tienda con el consolidado de todos los cortes cerrados ese día (tanto los cerrados a
- * mano por el cajero/vendedor como los que el propio job cerró). Los cierres manuales
- * ({@code CashCutService.close}) no disparan correo por su cuenta; solo este job notifica.</p>
+ * <p>Al llegar la hora, cierra todos los cortes que sigan abiertos y manda el reporte de fin
+ * de día de cada caja que no lo hizo con su botón "Corte de fin de día" (un correo por caja
+ * con sus cortes sin reportar). Un traspaso ({@code CashCutService.close}) no manda correo; el
+ * "Corte de fin de día" sí manda el de su caja, y esa caja ya no se vuelve a reportar aquí.
+ * Los reportes se guardan y se reintentan si el correo falla (ver {@code CashDayReportService}).</p>
  */
-// Revisa cada minuto si ya es la hora configurada en cash_cut_schedule y, de ser así,
-// cierra TODOS los cortes que sigan abiertos (de cualquier tienda) y manda UN solo reporte
-// por tienda con TODOS los cortes del día — los que ya se habían cerrado a mano en cualquier
-// momento del día y los que este job cierra justo ahora. La hora es global para todo el sistema.
-// Los cierres manuales (CashCutService.close) NO mandan correo por su cuenta.
+// Revisa cada minuto si ya es la hora configurada en cash_cut_schedule (global para todo el
+// sistema) y, de ser así, corre el fin de día descrito arriba.
 @Component
 @RequiredArgsConstructor
 @Slf4j

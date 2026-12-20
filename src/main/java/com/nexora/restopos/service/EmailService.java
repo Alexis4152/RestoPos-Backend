@@ -37,7 +37,9 @@ import java.util.function.Supplier;
  * los de cuenta/plataforma.</p>
  *
  * <p>Todos los envíos son asíncronos ({@code @Async}) y "best effort": un fallo de correo solo
- * se registra en el log y nunca revierte ni bloquea la operación de negocio que lo disparó.</p>
+ * se registra en el log y nunca revierte ni bloquea la operación de negocio que lo disparó. La
+ * excepción es el reporte de fin de día ({@link #sendCashDayReport}): síncrono y avisa si falla,
+ * porque se guarda y se reintenta (ver {@code CashDayReportService}).</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -92,20 +94,36 @@ public class EmailService {
      * @return {@code true} si se envió; {@code false} si está deshabilitado o falló
      */
     private boolean send(String descripcion, String toEmail, String senderName, boolean multipart, MessageFiller filler) {
+        try {
+            sendOrThrow(descripcion, toEmail, senderName, multipart, filler);
+            return true;
+        } catch (IllegalStateException e) {
+            return false; // ya quedó en el log
+        }
+    }
+
+    /**
+     * Igual que {@link #send}, pero avisa si no se pudo: lo usa el reporte de fin de día, que
+     * guarda el resultado para reintentar o reenviar (ver {@code CashDayReportService}).
+     *
+     * @throws IllegalStateException con el motivo, si el envío está deshabilitado, no hay cuenta
+     *         configurada o falla el envío
+     */
+    private void sendOrThrow(String descripcion, String toEmail, String senderName, boolean multipart, MessageFiller filler) {
         MailConfig cfg;
         try {
             cfg = mailConfigService.getEntity();
         } catch (RuntimeException e) {
             log.error("No se pudo leer la configuración de correo; se omite {} a {}: {}", descripcion, toEmail, e.getMessage());
-            return false;
+            throw new IllegalStateException("No se pudo leer la configuración de correo", e);
         }
         if (!Boolean.TRUE.equals(cfg.getEnabled())) {
             log.info("Envío de correo deshabilitado (Correo del sistema); se omite {} a {}", descripcion, toEmail);
-            return false;
+            throw new IllegalStateException("El envío de correo está deshabilitado en Correo del sistema");
         }
         if (cfg.getSmtpUsername() == null || cfg.getSmtpUsername().isBlank()) {
             log.warn("Correo del sistema sin cuenta configurada; se omite {} a {}", descripcion, toEmail);
-            return false;
+            throw new IllegalStateException("Correo del sistema sin cuenta configurada");
         }
         try {
             JavaMailSender sender = buildSender(cfg);
@@ -120,10 +138,9 @@ public class EmailService {
             filler.fill(helper);
             sender.send(message);
             log.info("Correo enviado: {} a {}", descripcion, toEmail);
-            return true;
         } catch (MessagingException | RuntimeException e) {
             log.error("No se pudo enviar {} a {}: {}", descripcion, toEmail, e.getMessage());
-            return false;
+            throw new IllegalStateException(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName(), e);
         }
     }
 
@@ -180,35 +197,33 @@ public class EmailService {
         });
     }
 
-    @Async
-    public void sendCashCutReportEmail(Tienda tienda, int cutCount, byte[] excelBytes, String toEmail) {
-        send("reporte de cierre de caja de " + tienda.getName(), toEmail, senderName(tienda::getName), true, helper -> {
-            helper.setSubject("Reporte de cierre de caja — " + tienda.getName());
-            helper.setText(
-                    "Se cerraron " + cutCount + " corte(s) de caja en " + tienda.getName() + ".\n\n" +
-                    "Adjuntamos el reporte detallado en Excel."
-            );
-            helper.addAttachment("cierre-caja-" + tienda.getId() + ".xlsx", new ByteArrayResource(excelBytes));
-        });
-    }
-
     /**
-     * Envía el reporte de fin de día de UNA caja (un correo, un Excel con sus cortes del día).
+     * Envía el reporte de fin de día (un Excel con los cortes) a UN destinatario. A diferencia
+     * de los demás correos, es SÍNCRONO y avisa si falla: {@code CashDayReportService} guarda
+     * el resultado para reintentar cada 5 min o para que un admin lo reenvíe.
      *
-     * @param registerName nombre de la caja, para el asunto y el texto del correo
+     * @param registerName nombre de la caja; null para los cortes sin caja (anteriores a las cajas)
+     * @throws IllegalStateException si el envío de correo está deshabilitado o falla el envío
      */
-    @Async
-    public void sendCashRegisterDayReportEmail(Tienda tienda, String registerName, int cutCount, byte[] excelBytes, String toEmail) {
-        send("fin de día de " + tienda.getName() + " / " + registerName, toEmail, senderName(tienda::getName), true, helper -> {
-            helper.setSubject("Corte de fin de día — " + registerName + " · " + tienda.getName());
-            helper.setText(
-                    "Se hizo el corte de fin de día de " + registerName + " en " + tienda.getName() + ".\n" +
-                    "Incluye " + cutCount + " corte(s) del día (traspasos y corte final).\n\n" +
-                    "Adjuntamos el reporte detallado en Excel."
-            );
-            String safeName = registerName.replaceAll("[^A-Za-z0-9_-]+", "-");
-            helper.addAttachment("fin-de-dia-" + safeName + "-" + java.time.LocalDate.now() + ".xlsx",
-                    new ByteArrayResource(excelBytes));
+    public void sendCashDayReport(Tienda tienda, String registerName, int cutCount, byte[] excelBytes,
+                                  String fileName, String toEmail) {
+        String desc = registerName != null
+                ? "fin de día de " + tienda.getName() + " / " + registerName
+                : "reporte de cierre de caja de " + tienda.getName();
+        sendOrThrow(desc, toEmail, senderName(tienda::getName), true, helper -> {
+            if (registerName != null) {
+                helper.setSubject("Corte de fin de día — " + registerName + " · " + tienda.getName());
+                helper.setText(
+                        "Se hizo el corte de fin de día de " + registerName + " en " + tienda.getName() + ".\n" +
+                        "Incluye " + cutCount + " corte(s) del día (traspasos y corte final).\n\n" +
+                        "Adjuntamos el reporte detallado en Excel.");
+            } else {
+                helper.setSubject("Reporte de cierre de caja — " + tienda.getName());
+                helper.setText(
+                        "Se cerraron " + cutCount + " corte(s) de caja en " + tienda.getName() + ".\n\n" +
+                        "Adjuntamos el reporte detallado en Excel.");
+            }
+            helper.addAttachment(fileName, new ByteArrayResource(excelBytes));
         });
     }
 
