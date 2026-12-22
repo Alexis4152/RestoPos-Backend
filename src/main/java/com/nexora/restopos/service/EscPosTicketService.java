@@ -256,9 +256,10 @@ public class EscPosTicketService {
             String left = stripTrailingZeros(item.getCantidad()) + " x " + money(unitario);
             text(buf, padBetween(left, money(item.getMonto())) + "\n");
 
+            // Los extras van sin precio: su costo ya está dentro del precio unitario de arriba, y un
+            // importe en su propio renglón el cliente lo leía como un cobro aparte.
             for (com.nexora.restopos.util.ModsAgrupados.Mod mod : com.nexora.restopos.util.ModsAgrupados.agrupar(item.getOrdenDetalle().getModificadores())) {
-                boolean tieneCosto = mod.precioExtra().compareTo(BigDecimal.ZERO) > 0;
-                text(buf, padBetween("  " + wrap(mod.grupoNombre() + " " + mod.nombreConCantidad()), tieneCosto ? money(mod.total()) : "") + "\n");
+                text(buf, "  " + wrap(mod.grupoNombre() + " " + mod.nombreConCantidad()) + "\n");
             }
         }
         text(buf, line());
