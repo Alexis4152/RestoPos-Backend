@@ -48,6 +48,14 @@ public final class SpanishNumberToWords {
     }
 
     /**
+     * La leyenda como va en el ticket, debajo del total: en mayúsculas y entre paréntesis, ej.
+     * {@code "(DOSCIENTOS CINCUENTA Y CINCO PESOS 00/100 M.N.)"}.
+     */
+    public static String leyendaTicket(BigDecimal amount) {
+        return "(" + pesos(amount).toUpperCase(java.util.Locale.forLanguageTag("es-MX")) + ")";
+    }
+
+    /**
      * Aplica el apócope de "uno" antes de "pesos": la forma completa "uno"/"veintiuno" no es
      * correcta como cantidad de pesos en español, debe acortarse a "un"/"veintiún".
      */

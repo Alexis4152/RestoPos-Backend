@@ -275,24 +275,34 @@ public class EscPosTicketService {
         ctl(buf, 0x1B, 0x45, 0x01);
         text(buf, padBetween("TOTAL", money(cuenta.getTotal())) + "\n");
         ctl(buf, 0x1B, 0x45, 0x00);
+        // El total en letra, debajo del total (partido por palabras al ancho del papel).
+        for (String renglon : enRenglones(com.nexora.restopos.util.SpanishNumberToWords.leyendaTicket(cuenta.getTotal()))) {
+            text(buf, renglon + "\n");
+        }
 
         boolean huboEfectivo = false;
         BigDecimal recibidoTotal = BigDecimal.ZERO;
         BigDecimal cambioTotal = BigDecimal.ZERO;
-        int pagosActivos = 0;
-        for (Pago pago : cuenta.getPagos()) {
-            if (Boolean.TRUE.equals(pago.getCancelado())) continue;
-            pagosActivos++;
-            text(buf, padBetween((pago.getPagoOrigenId() != null ? "Devol. " : "") + metodoPagoEs(pago.getMetodo()), money(pago.getMonto())) + "\n");
+        // Forma de pago: con un solo pago basta el método (su monto es el mismo TOTAL); con
+        // varios (pago mixto o con devolución) va cada uno con lo que se pagó por ese medio.
+        java.util.List<Pago> vigentes = cuenta.getPagos().stream().filter(p -> !Boolean.TRUE.equals(p.getCancelado())).toList();
+        int pagosActivos = vigentes.size();
+        if (pagosActivos == 1) {
+            text(buf, "Forma de pago: " + metodoPagoEs(vigentes.get(0).getMetodo()) + "\n");
+        } else if (pagosActivos > 1) {
+            text(buf, "Formas de pago:\n");
+        }
+        for (Pago pago : vigentes) {
+            if (pagosActivos > 1) {
+                text(buf, padBetween("  " + (pago.getPagoOrigenId() != null ? "Devol. " : "") + metodoPagoEs(pago.getMetodo()), money(pago.getMonto())) + "\n");
+            }
             if (pago.getMetodo() == PaymentMethod.CASH) huboEfectivo = true;
             if (pago.getRecibido() != null && pago.getRecibido().compareTo(pago.getMonto()) > 0) {
                 recibidoTotal = recibidoTotal.add(pago.getRecibido());
                 cambioTotal = cambioTotal.add(pago.getRecibido().subtract(pago.getMonto()));
             }
         }
-        // "Pagado" solo aporta algo cuando hay más de un pago (mixto): con uno solo, ya es
-        // exactamente el mismo importe que la línea del método de arriba — repetirlo se veía
-        // como si el ticket imprimiera el total tres veces (TOTAL/método/Pagado).
+        // "Pagado" (la suma) solo con varios pagos: con uno solo sería otra vez el TOTAL.
         if (pagosActivos > 1) {
             text(buf, padBetween("Pagado", money(cuenta.getTotalPagado())) + "\n");
         }
@@ -563,6 +573,27 @@ public class EscPosTicketService {
         int spaces = ancho() - left.length() - right.length();
         if (spaces < 1) return left + " " + right;
         return left + " ".repeat(spaces) + right;
+    }
+
+    /** Parte un texto en renglones del ancho del papel sin cortar palabras (una palabra más larga sí se corta). */
+    private java.util.List<String> enRenglones(String text) {
+        java.util.List<String> renglones = new java.util.ArrayList<>();
+        StringBuilder actual = new StringBuilder();
+        for (String palabra : text.trim().split("\\s+")) {
+            while (palabra.length() > ancho()) {
+                if (actual.length() > 0) { renglones.add(actual.toString()); actual.setLength(0); }
+                renglones.add(palabra.substring(0, ancho()));
+                palabra = palabra.substring(ancho());
+            }
+            if (actual.length() > 0 && actual.length() + 1 + palabra.length() > ancho()) {
+                renglones.add(actual.toString());
+                actual.setLength(0);
+            }
+            if (actual.length() > 0) actual.append(' ');
+            actual.append(palabra);
+        }
+        if (actual.length() > 0) renglones.add(actual.toString());
+        return renglones;
     }
 
     private String wrap(String text) {

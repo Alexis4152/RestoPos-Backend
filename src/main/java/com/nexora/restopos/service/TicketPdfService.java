@@ -137,22 +137,29 @@ public class TicketPdfService {
                 document.add(paragraph("Subtotal: " + money(subtotal), FONT_BODY, Element.ALIGN_RIGHT, 4, 2));
                 document.add(paragraph(etiquetaPropina + ": " + money(cuenta.getPropina()), FONT_BODY, Element.ALIGN_RIGHT, 0, 2));
             }
-            document.add(paragraph("Total: " + money(cuenta.getTotal()), FONT_TOTAL, Element.ALIGN_RIGHT, 4, 6));
+            document.add(paragraph("Total: " + money(cuenta.getTotal()), FONT_TOTAL, Element.ALIGN_RIGHT, 4, 2));
+            // El total en letra, debajo del total (igual que en el ticket impreso).
+            document.add(paragraph(SpanishNumberToWords.leyendaTicket(cuenta.getTotal()), FONT_BODY, Element.ALIGN_RIGHT, 0, 6));
             BigDecimal recibidoTotal = BigDecimal.ZERO;
             BigDecimal cambioTotal = BigDecimal.ZERO;
-            int pagosActivos = 0;
-            for (Pago pago : cuenta.getPagos()) {
-                if (Boolean.TRUE.equals(pago.getCancelado())) continue;
-                pagosActivos++;
-                document.add(paragraph((pago.getPagoOrigenId() != null ? "Devolución " : "") + metodoPagoEs(pago.getMetodo()) + ": " + money(pago.getMonto()), FONT_BODY, Element.ALIGN_RIGHT, 0, 2));
+            // Forma de pago como en el ticket impreso: un pago → solo el método; varios → cada uno con su monto.
+            java.util.List<Pago> vigentes = cuenta.getPagos().stream().filter(p -> !Boolean.TRUE.equals(p.getCancelado())).toList();
+            int pagosActivos = vigentes.size();
+            if (pagosActivos == 1) {
+                document.add(paragraph("Forma de pago: " + metodoPagoEs(vigentes.get(0).getMetodo()), FONT_BODY, Element.ALIGN_RIGHT, 0, 2));
+            } else if (pagosActivos > 1) {
+                document.add(paragraph("Formas de pago:", FONT_BODY, Element.ALIGN_RIGHT, 0, 2));
+            }
+            for (Pago pago : vigentes) {
+                if (pagosActivos > 1) {
+                    document.add(paragraph((pago.getPagoOrigenId() != null ? "Devolución " : "") + metodoPagoEs(pago.getMetodo()) + ": " + money(pago.getMonto()), FONT_BODY, Element.ALIGN_RIGHT, 0, 2));
+                }
                 if (pago.getRecibido() != null && pago.getRecibido().compareTo(pago.getMonto()) > 0) {
                     recibidoTotal = recibidoTotal.add(pago.getRecibido());
                     cambioTotal = cambioTotal.add(pago.getRecibido().subtract(pago.getMonto()));
                 }
             }
-            // "Pagado" solo aporta algo cuando hay más de un pago (mixto): con uno solo, ya
-            // es exactamente el mismo importe que la línea del método de arriba — repetirlo
-            // se veía como si el ticket imprimiera el total tres veces (Total/método/Pagado).
+            // "Pagado" (la suma) solo con varios pagos: con uno solo sería otra vez el total.
             if (pagosActivos > 1) {
                 document.add(paragraph("Pagado: " + money(cuenta.getTotalPagado()), FONT_BODY_BOLD, Element.ALIGN_RIGHT, 4, 2));
             }
@@ -163,8 +170,6 @@ public class TicketPdfService {
             addSeparator(document, 10);
 
             // ── Pie ────────────────────────────────────────────────────────
-            document.add(paragraph(SpanishNumberToWords.pesos(cuenta.getTotal()), FONT_BODY, Element.ALIGN_CENTER, 0, 10));
-            addSeparator(document, 10);
             addQrOpinion(document, cuenta);
             document.add(paragraph("NEXORA SYSTEMS", FONT_BODY_BOLD, Element.ALIGN_CENTER, 0, 2));
             document.add(paragraph("WWW.NEXORASYSTEMS.COM", FONT_SUBTLE, Element.ALIGN_CENTER, 0, 6));
